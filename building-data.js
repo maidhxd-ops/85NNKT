@@ -104,6 +104,16 @@ export const DIMENSIONS = {
     entranceMinX: toWorldX(25.0), // X3
     entranceMaxX: toWorldX(42.8), // X5
   },
+  // Đường dốc 2 làn xuống 4 tầng hầm (khu vực biên Tây X0-X1, rộng 5.8m, không vướng cột)
+  ramp: {
+    minX: -34.2,
+    maxX: -28.4,
+    width: 5.8,
+    entryStartZ: 13.5,  // Đầu dốc tiếp nối từ vỉa hè Lê Văn Thiêm
+    entryEndZ: -10.5,   // Chân dốc tại sàn Hầm B1 (-5.0m)
+    innerStartZ: 10.5,  // Đầu dốc các tầng hầm B1->B2->B3->B4
+    innerEndZ: -8.5,    // Chân dốc tầng hầm bên dưới
+  },
 };
 
 // Danh sách toàn bộ các tầng (B4 -> Mái) với cao độ thực tế
@@ -216,6 +226,14 @@ export const CAMERA_PRESETS = {
     target: [0, -7, 0],
     sliceIndex: FLOORS.length,
     showBasement: true,
+    lighting: 'day',
+  },
+  ramp: {
+    label: 'Đường dốc xuống hầm',
+    pos: [-52, 14, 34],
+    target: [-31, -1.5, 4],
+    sliceIndex: FLOORS.length,
+    showBasement: false,
     lighting: 'day',
   },
   nightHero: {

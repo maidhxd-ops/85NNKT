@@ -705,6 +705,7 @@ input[type='range'] {
           <button class="btn-chip" data-preset="canopy">☂️ Mái sảnh Canopy</button>
           <button class="btn-chip highlight-warm" data-preset="floor12">📐 Sàn tầng 12 (Ô trống)</button>
           <button class="btn-chip" data-preset="basement">🕳️ Mặt cắt 4 Tầng hầm</button>
+          <button class="btn-chip" data-preset="ramp">🚗 Đường dốc hầm</button>
           <button class="btn-chip" data-preset="nightHero" style="grid-column: span 2;">✨ Phối cảnh Chiếu sáng đêm PA2</button>
         </div>
       </div>
@@ -941,6 +942,16 @@ const DIMENSIONS = {
     entranceMinX: toWorldX(25.0), // X3
     entranceMaxX: toWorldX(42.8), // X5
   },
+  // Đường dốc 2 làn xuống 4 tầng hầm (khu vực biên Tây X0-X1, rộng 5.8m, không vướng cột)
+  ramp: {
+    minX: -34.2,
+    maxX: -28.4,
+    width: 5.8,
+    entryStartZ: 13.5,  // Đầu dốc tiếp nối từ vỉa hè Lê Văn Thiêm
+    entryEndZ: -10.5,   // Chân dốc tại sàn Hầm B1 (-5.0m)
+    innerStartZ: 10.5,  // Đầu dốc các tầng hầm B1->B2->B3->B4
+    innerEndZ: -8.5,    // Chân dốc tầng hầm bên dưới
+  },
 };
 
 // Danh sách toàn bộ các tầng (B4 -> Mái) với cao độ thực tế
@@ -1053,6 +1064,14 @@ const CAMERA_PRESETS = {
     target: [0, -7, 0],
     sliceIndex: FLOORS.length,
     showBasement: true,
+    lighting: 'day',
+  },
+  ramp: {
+    label: 'Đường dốc xuống hầm',
+    pos: [-52, 14, 34],
+    target: [-31, -1.5, 4],
+    sliceIndex: FLOORS.length,
+    showBasement: false,
     lighting: 'day',
   },
   nightHero: {
@@ -1227,6 +1246,28 @@ const materials = {
     emissiveIntensity: 0.0,
     roughness: 0.2,
   }),
+  // Ramp & Street Infrastructure materials
+  rampAsphalt: new THREE.MeshStandardMaterial({ color: 0x26303e, roughness: 0.9, metalness: 0.05 }),
+  rampCanopyGlass: new THREE.MeshPhysicalMaterial({
+    color: 0x7dd3fc,
+    roughness: 0.1,
+    metalness: 0.15,
+    opacity: 0.45,
+    transparent: true,
+    side: THREE.DoubleSide,
+  }),
+  rampLed: new THREE.MeshStandardMaterial({
+    color: 0xfff7ed,
+    emissive: 0xffcf7a,
+    emissiveIntensity: 0.55,
+    roughness: 0.2,
+  }),
+  streetLampGlow: new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xffcf70,
+    emissiveIntensity: 0.15,
+    roughness: 0.2,
+  }),
 };
 
 // Dynamic DMX LED strip materials (12 columns/phases for smooth DMX wave)
@@ -1332,13 +1373,134 @@ function extrudeHorizontalSlab(shape, thickness, yBottom, material) {
 }
 
 // ============================================================================
-// 6. BUILD 4 BASEMENTS (B1–B4 + PIT + RAMPS + COLUMNS)
+// 6. BUILD 4 BASEMENTS (B1–B4 + PIT + DETAILED 2-LANE RAMPS + BARRIER + COLUMNS)
 // ============================================================================
+function createDetailedRampSegment(yBottom, yTop, zStart, zEnd, isEntry = false) {
+  const R = DIMENSIONS.ramp;
+  const rGroup = new THREE.Group();
+  const cx = (R.minX + R.maxX) / 2;
+  const w = R.width;
+  const horizLen = Math.abs(zStart - zEnd); // zStart > zEnd (đi từ Nam xuống Bắc)
+  const dy = yTop - yBottom;
+  const slopeLen = Math.hypot(horizLen, dy);
+  const slopeAngle = Math.atan2(dy, horizLen); // dương: đầu +Z cao hơn đầu -Z
+
+  const pivot = new THREE.Group();
+  pivot.position.set(cx, (yBottom + yTop) / 2, (zStart + zEnd) / 2);
+  pivot.rotation.x = slopeAngle;
+  rGroup.add(pivot);
+
+  // 1. Kết cấu bản dốc bê tông + lớp mặt đường nhựa chống trượt
+  const structDeck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, slopeLen), materials.concreteSlab);
+  structDeck.position.y = -0.16;
+  structDeck.receiveShadow = true;
+  structDeck.castShadow = true;
+  pivot.add(structDeck);
+
+  const asphaltDeck = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, 0.06, slopeLen), materials.rampAsphalt);
+  asphaltDeck.position.y = 0.01;
+  asphaltDeck.receiveShadow = true;
+  pivot.add(asphaltDeck);
+
+  // 2. Rãnh/gờ chống trượt ngang mặt dốc
+  const ribMat = new THREE.MeshStandardMaterial({ color: 0x3b485b, roughness: 0.95 });
+  const ribGeo = new THREE.BoxGeometry(w - 0.7, 0.025, 0.14);
+  for (let s = -slopeLen / 2 + 0.8; s <= slopeLen / 2 - 0.8; s += 1.0) {
+    const rib = new THREE.Mesh(ribGeo, ribMat);
+    rib.position.set(0, 0.045, s);
+    pivot.add(rib);
+  }
+
+  // 3. Vạch kẻ làn vàng đôi ở giữa (chia 2 chiều lên/xuống) & vạch biên trắng
+  const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+  const centerLineL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, slopeLen - 0.4), yellowMat);
+  centerLineL.position.set(-0.09, 0.052, 0);
+  const centerLineR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, slopeLen - 0.4), yellowMat);
+  centerLineR.position.set(0.09, 0.052, 0);
+  pivot.add(centerLineL, centerLineR);
+
+  [-w / 2 + 0.35, w / 2 - 0.35].forEach((ex) => {
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, slopeLen - 0.4), whiteMat);
+    edge.position.set(ex, 0.052, 0);
+    pivot.add(edge);
+  });
+
+  // Mũi tên chỉ hướng 2 làn (làn phải đi xuống -Z, làn trái đi lên +Z)
+  function addLaneArrow(laneX, zPos, dirSign) {
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 1.5), whiteMat);
+    shaft.position.set(laneX, 0.055, zPos);
+    const headL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.65), whiteMat);
+    headL.position.set(laneX - 0.2, 0.055, zPos + dirSign * 0.65);
+    headL.rotation.y = dirSign * 0.65;
+    const headR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.65), whiteMat);
+    headR.position.set(laneX + 0.2, 0.055, zPos + dirSign * 0.65);
+    headR.rotation.y = -dirSign * 0.65;
+    pivot.add(shaft, headL, headR);
+  }
+  const arrowOffsets = isEntry ? [-slopeLen * 0.32, 0, slopeLen * 0.32] : [-slopeLen * 0.24, slopeLen * 0.24];
+  arrowOffsets.forEach((zOff) => {
+    addLaneArrow(w * 0.24, zOff, -1);  // Làn xuống hầm
+    addLaneArrow(-w * 0.24, zOff, 1);  // Làn lên hầm
+  });
+
+  // 4. Bó vỉa chống va 2 bên (wheel curbs) có sọc phản quang vàng-đen + dải LED dẫn hướng
+  const blackMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 });
+  const curbGeo = new THREE.BoxGeometry(0.26, 0.32, slopeLen);
+  const ledGeo = new THREE.BoxGeometry(0.06, 0.08, slopeLen - 0.6);
+  [-1, 1].forEach((side) => {
+    const curbX = side * (w / 2 - 0.13);
+    const curb = new THREE.Mesh(curbGeo, materials.concreteSlab);
+    curb.position.set(curbX, 0.16, 0);
+    pivot.add(curb);
+
+    // Sọc cảnh báo vàng-đen dọc thành bó vỉa
+    let idx = 0;
+    for (let s = -slopeLen / 2 + 0.6; s <= slopeLen / 2 - 0.6; s += 1.2) {
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.16, 0.6),
+        idx % 2 === 0 ? yellowMat : blackMat
+      );
+      stripe.position.set(curbX, 0.22, s);
+      pivot.add(stripe);
+      idx++;
+    }
+
+    // Dải đèn LED dẫn hướng dọc 2 bên thành ram dốc
+    const led = new THREE.Mesh(ledGeo, materials.rampLed);
+    led.position.set(side * (w / 2 - 0.27), 0.26, 0);
+    pivot.add(led);
+  });
+
+  return rGroup;
+}
+
 function buildBasements() {
   const bw = B.width;
   const bd = B.depth;
   const bcx = (B.minX + B.maxX) / 2;
   const bcz = (B.minZ + B.maxZ) / 2;
+  const R = DIMENSIONS.ramp;
+
+  function createBasementSlabWithRampHole(hasHole) {
+    const shape = new THREE.Shape();
+    shape.moveTo(B.minX, -B.minZ);
+    shape.lineTo(B.maxX, -B.minZ);
+    shape.lineTo(B.maxX, -B.maxZ);
+    shape.lineTo(B.minX, -B.maxZ);
+    shape.closePath();
+
+    if (hasHole) {
+      const hole = new THREE.Path();
+      hole.moveTo(R.minX, -R.innerEndZ);
+      hole.lineTo(R.maxX, -R.innerEndZ);
+      hole.lineTo(R.maxX, -R.innerStartZ);
+      hole.lineTo(R.minX, -R.innerStartZ);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    return shape;
+  }
 
   // Basement slabs B4 -> B1
   const basementFloors = FLOORS.filter((f) => f.zone === 'basement');
@@ -1350,16 +1512,16 @@ function buildBasements() {
     floorFacadeGroups[idx] = new THREE.Group(); // empty placeholder for basement facade
 
     const slabThickness = fl.id === 'B4' ? 0.9 : 0.35;
-    const slabGeo = new THREE.BoxGeometry(bw, slabThickness, bd);
-    const slab = new THREE.Mesh(slabGeo, materials.concreteBasement);
-    slab.position.set(bcx, fl.y - slabThickness / 2, bcz);
-    slab.receiveShadow = true;
+    const hasRampCutout = fl.id !== 'B4';
+    const slabShape = createBasementSlabWithRampHole(hasRampCutout);
+    const slab = extrudeHorizontalSlab(slabShape, slabThickness, fl.y - slabThickness, materials.concreteBasement);
+    slab.castShadow = false;
     fGroup.add(slab);
 
-    // Subtle parking bay lines on each basement floor
+    // Subtle parking bay lines on each basement floor (avoiding West ramp corridor)
     const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 });
     const linePts = [];
-    for (let x = B.minX + 4; x <= B.maxX - 4; x += 5.5) {
+    for (let x = R.maxX + 3.2; x <= B.maxX - 4; x += 5.5) {
       linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 2.5));
       linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 8.0));
       linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.maxZ - 8.0));
@@ -1368,12 +1530,15 @@ function buildBasements() {
     const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
     fGroup.add(new THREE.LineSegments(lineGeo, lineMat));
 
-    // Columns across full X0-X9 x Y0-Y5 grid
+    // Columns across full X0-X9 x Y0-Y5 grid (skip any column inside ramp corridor)
     const colGeo = new THREE.BoxGeometry(0.75, fl.height, 0.75);
     GRID_X.forEach((gx) => {
       GRID_Y.forEach((gy) => {
+        const cx = toWorldX(gx.pos);
+        const cz = toWorldZ(gy.pos);
+        if (cx > R.minX + 0.1 && cx < R.maxX - 0.1 && cz > R.entryEndZ - 1.0 && cz < R.entryStartZ + 1.0) return;
         const col = new THREE.Mesh(colGeo, materials.column);
-        col.position.set(toWorldX(gx.pos), fl.y + fl.height / 2, toWorldZ(gy.pos));
+        col.position.set(cx, fl.y + fl.height / 2, cz);
         fGroup.add(col);
       });
     });
@@ -1392,14 +1557,54 @@ function buildBasements() {
     );
     fGroup.add(coreMesh);
 
-    // Car ramp segment connecting this basement to the one above (west-rear X0-X1)
-    const rampW = 5.4;
-    const rampLen = Math.hypot(16.0, fl.height);
-    const rampGeo = new THREE.BoxGeometry(rampW, 0.25, rampLen);
-    const ramp = new THREE.Mesh(rampGeo, materials.concreteSlab);
-    ramp.position.set(B.minX + 3.4, fl.y + fl.height / 2, B.minZ + 12.5);
-    ramp.rotation.x = Math.atan2(fl.height, 16.0);
-    fGroup.add(ramp);
+    // Detailed 2-lane car ramp connecting this basement to the level above
+    if (fl.id === 'B1') {
+      // Ram dốc chính từ Hầm B1 (-5.0m) lên mặt đất (-0.45m)
+      const entryRamp = createDetailedRampSegment(
+        fl.y,
+        PROJECT_INFO.sidewalkElevation,
+        R.entryStartZ,
+        R.entryEndZ,
+        true
+      );
+      fGroup.add(entryRamp);
+
+      // Trạm barie kiểm soát xe thông minh & bốt bảo vệ dưới chân dốc Hầm B1
+      const boothMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.4 });
+      const barrierRed = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+      const barrierWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+      const rampCx = (R.minX + R.maxX) / 2;
+      const ctrlZ = R.entryEndZ - 2.6;
+
+      // Bốt kiểm soát giữa 2 làn
+      const island = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.22, 2.8), materials.concreteSlab);
+      island.position.set(rampCx, fl.y + 0.11, ctrlZ);
+      const booth = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.1, 1.5), boothMat);
+      booth.position.set(rampCx, fl.y + 1.15, ctrlZ);
+      fGroup.add(island, booth);
+
+      // 2 trụ & thanh chắn barie cho làn vào và làn ra
+      [-1, 1].forEach((side) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.05, 0.32), barrierRed);
+        post.position.set(rampCx + side * 0.45, fl.y + 0.55, ctrlZ + 0.9);
+        fGroup.add(post);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.06), side === 1 ? barrierRed : barrierWhite);
+        arm.position.set(rampCx + side * 1.5, fl.y + 0.92, ctrlZ + 0.9);
+        if (side === -1) arm.rotation.z = 0.45; // 1 cần đang mở cho xe lên
+        fGroup.add(arm);
+      });
+    } else {
+      // Ram dốc nội bộ giữa các tầng hầm (B4->B3, B3->B2, B2->B1)
+      const innerRamp = createDetailedRampSegment(
+        fl.y,
+        fl.y + fl.height,
+        R.innerStartZ,
+        R.innerEndZ,
+        false
+      );
+      fGroup.add(innerRamp);
+    }
   });
 
   // Elevator pit at -17.0m under core
@@ -2048,12 +2253,14 @@ function buildNightLightingPA2() {
 }
 
 // ============================================================================
-// 10. BUILD SITE, STREETS (NGỤY NHƯ KON TUM & LÊ VĂN THIÊM) & CONTEXT
+// 10. BUILD SITE, RAMP PORTAL, STREETS (NGỤY NHƯ KON TUM & LÊ VĂN THIÊM) & INFRASTRUCTURE
 // ============================================================================
 let groundCoverMesh = null;
 
 function buildSiteAndStreets() {
   const groundY = PROJECT_INFO.sidewalkElevation; // -0.45m
+  const R = DIMENSIONS.ramp;
+  const rampCx = (R.minX + R.maxX) / 2;
 
   // Outer ground plane with cutout over basement footprint (so cutaway reveals B1-B4 cleanly)
   const outerShape = new THREE.Shape();
@@ -2080,59 +2287,339 @@ function buildSiteAndStreets() {
   outerGround.receiveShadow = true;
   siteGroup.add(outerGround);
 
-  // Removable ground/paving cover right above the basement footprint
-  const coverGeo = new THREE.BoxGeometry(B.width + 0.8, 0.25, B.depth + 0.8);
-  const coverMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.88 });
-  groundCoverMesh = new THREE.Mesh(coverGeo, coverMat);
-  groundCoverMesh.position.set((B.minX + B.maxX) / 2, groundY - 0.12, (B.minZ + B.maxZ) / 2);
-  groundCoverMesh.receiveShadow = true;
+  // Removable ground/paving cover above basement footprint WITH cutout over West car ramp entrance!
+  const coverShape = new THREE.Shape();
+  coverShape.moveTo(B.minX - 0.4, -(B.minZ - 0.4));
+  coverShape.lineTo(B.maxX + 0.4, -(B.minZ - 0.4));
+  coverShape.lineTo(B.maxX + 0.4, -(B.maxZ + 0.4));
+  coverShape.lineTo(B.minX - 0.4, -(B.maxZ + 0.4));
+  coverShape.closePath();
+
+  const rampCutout = new THREE.Path();
+  rampCutout.moveTo(R.minX, -R.entryEndZ);
+  rampCutout.lineTo(R.maxX, -R.entryEndZ);
+  rampCutout.lineTo(R.maxX, -R.entryStartZ);
+  rampCutout.lineTo(R.minX, -R.entryStartZ);
+  rampCutout.closePath();
+  coverShape.holes.push(rampCutout);
+
+  const coverMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.86 });
+  groundCoverMesh = extrudeHorizontalSlab(coverShape, 0.25, groundY - 0.24, coverMat);
+  groundCoverMesh.castShadow = false;
   siteGroup.add(groundCoverMesh);
 
-  // Asphalt Streets: Lê Văn Thiêm (South, +Z) & Ngụy Như Kon Tum (East, +X)
+  // --- A. MẠNG LƯỚI CỔNG VÀO RAM DỐC, TƯỜNG CHẮN & MÁI KÍNH CHE MƯA ---
+  const rampPortalGroup = new THREE.Group();
+  rampPortalGroup.name = 'Ramp_Entrance_Portal';
+  siteGroup.add(rampPortalGroup);
+
+  const rampLenZ = R.entryStartZ - R.entryEndZ; // 24.0m
+  const rampMidZ = (R.entryStartZ + R.entryEndZ) / 2;
+
+  // Tường lan can bê tông cao 0.95m bao quanh 3 mặt miệng ram dốc (Tây, Bắc, Đông)
+  const pH = 0.95;
+  const pT = 0.26;
+  const wallWest = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, rampLenZ + pT), materials.finStone);
+  wallWest.position.set(R.minX - pT / 2, groundY + pH / 2, rampMidZ);
+  const wallEast = new THREE.Mesh(new THREE.BoxGeometry(pT, pH, rampLenZ + pT), materials.finStone);
+  wallEast.position.set(R.maxX + pT / 2, groundY + pH / 2, rampMidZ);
+  const wallNorth = new THREE.Mesh(new THREE.BoxGeometry(R.width + pT * 2, pH, pT), materials.finStone);
+  wallNorth.position.set(rampCx, groundY + pH / 2, R.entryEndZ - pT / 2);
+  [wallWest, wallEast, wallNorth].forEach((w) => {
+    w.castShadow = true;
+    w.receiveShadow = true;
+    rampPortalGroup.add(w);
+  });
+
+  // Nắp chụp kim loại tối màu trên đầu tường chắn miệng ram dốc
+  const capW = new THREE.Mesh(new THREE.BoxGeometry(pT + 0.08, 0.07, rampLenZ + pT + 0.06), materials.mullionDark);
+  capW.position.set(R.minX - pT / 2, groundY + pH + 0.035, rampMidZ);
+  const capE = new THREE.Mesh(new THREE.BoxGeometry(pT + 0.08, 0.07, rampLenZ + pT + 0.06), materials.mullionDark);
+  capE.position.set(R.maxX + pT / 2, groundY + pH + 0.035, rampMidZ);
+  const capN = new THREE.Mesh(new THREE.BoxGeometry(R.width + pT * 2 + 0.08, 0.07, pT + 0.08), materials.mullionDark);
+  capN.position.set(rampCx, groundY + pH + 0.035, R.entryEndZ - pT / 2);
+  rampPortalGroup.add(capW, capE, capN);
+
+  // Mái kính khung thép hiện đại che mưa nửa trên miệng ram dốc (z: -10.5 -> +5.5)
+  const canopyZStart = 5.5;
+  const canopyZEnd = R.entryEndZ - 0.2;
+  const canopyLen = canopyZStart - canopyZEnd;
+  const canopyMidZ = (canopyZStart + canopyZEnd) / 2;
+  const canopyH = 3.2;
+
+  for (let z = canopyZEnd + 0.5; z <= canopyZStart; z += 3.8) {
+    // Khung cổng chữ U bằng thép hộp tối màu
+    const colL = new THREE.Mesh(new THREE.BoxGeometry(0.16, canopyH, 0.16), materials.canopyMetal);
+    colL.position.set(R.minX - 0.12, groundY + canopyH / 2, z);
+    const colR = new THREE.Mesh(new THREE.BoxGeometry(0.16, canopyH, 0.16), materials.canopyMetal);
+    colR.position.set(R.maxX + 0.12, groundY + canopyH / 2, z);
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(R.width + 0.7, 0.16, 0.16), materials.canopyMetal);
+    beam.position.set(rampCx, groundY + canopyH, z);
+    beam.rotation.z = 0.04; // Nghiêng nhẹ thoát nước mưa sang Tây
+    rampPortalGroup.add(colL, colR, beam);
+  }
+  const glassRoof = new THREE.Mesh(new THREE.BoxGeometry(R.width + 0.9, 0.06, canopyLen + 0.6), materials.rampCanopyGlass);
+  glassRoof.position.set(rampCx, groundY + canopyH + 0.1, canopyMidZ);
+  glassRoof.rotation.z = 0.04;
+  rampPortalGroup.add(glassRoof);
+
+  // Cổng giới hạn chiều cao 2.2m (Clearance Bar vàng-đen) & đường dẫn từ đường Lê Văn Thiêm
+  const gantryZ = R.entryStartZ + 0.5;
+  const gantryH = 2.85;
+  const gColL = new THREE.Mesh(new THREE.BoxGeometry(0.18, gantryH, 0.18), materials.canopyMetal);
+  gColL.position.set(R.minX - 0.1, groundY + gantryH / 2, gantryZ);
+  const gColR = new THREE.Mesh(new THREE.BoxGeometry(0.18, gantryH, 0.18), materials.canopyMetal);
+  gColR.position.set(R.maxX + 0.1, groundY + gantryH / 2, gantryZ);
+  const gTop = new THREE.Mesh(new THREE.BoxGeometry(R.width + 0.5, 0.34, 0.2), materials.canopyMetal);
+  gTop.position.set(rampCx, groundY + gantryH, gantryZ);
+  rampPortalGroup.add(gColL, gColR, gTop);
+
+  // Thanh treo giới hạn chiều cao 2.2m sọc vàng-đen
+  const yellowBarMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const blackBarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
+  for (let i = 0; i < 10; i++) {
+    const segW = (R.width - 0.4) / 10;
+    const seg = new THREE.Mesh(
+      new THREE.BoxGeometry(segW, 0.18, 0.08),
+      i % 2 === 0 ? yellowBarMat : blackBarMat
+    );
+    seg.position.set(R.minX + 0.2 + segW * (i + 0.5), groundY + 2.35, gantryZ);
+    rampPortalGroup.add(seg);
+  }
+
+  // Đường dẫn kết nối từ đường Lê Văn Thiêm vào đầu ram dốc (z: +13.5 -> +21.0)
+  const apronLen = 7.5;
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(R.width, 0.07, apronLen), materials.rampAsphalt);
+  apron.position.set(rampCx, groundY + 0.02, R.entryStartZ + apronLen / 2);
+  apron.receiveShadow = true;
+  rampPortalGroup.add(apron);
+
+  const apronLine = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, apronLen - 0.8), yellowBarMat);
+  apronLine.position.set(rampCx, groundY + 0.06, R.entryStartZ + apronLen / 2);
+  rampPortalGroup.add(apronLine);
+
+  // --- B. HẠ TẦNG ĐƯỜNG PHỐ NGÃ TƯ LÊ VĂN THIÊM & NGỤY NHƯ KON TUM ---
   const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.92 });
+  const roadSouthZ = B.maxZ + 11; // 29.5m (width 18m -> edges 20.5 .. 38.5)
+  const roadEastX = B.maxX + 12;  // 45.3m (width 20m -> edges 35.3 .. 55.3)
+
   const roadSouth = new THREE.Mesh(new THREE.BoxGeometry(360, 0.08, 18), roadMat);
-  roadSouth.position.set(0, groundY - 0.04, B.maxZ + 11);
+  roadSouth.position.set(0, groundY - 0.04, roadSouthZ);
   roadSouth.receiveShadow = true;
   siteGroup.add(roadSouth);
 
   const roadEast = new THREE.Mesh(new THREE.BoxGeometry(20, 0.08, 360), roadMat);
-  roadEast.position.set(B.maxX + 12, groundY - 0.04, 0);
+  roadEast.position.set(roadEastX, groundY - 0.04, 0);
   roadEast.receiveShadow = true;
   siteGroup.add(roadEast);
+
+  // Vỉa hè lát đá có bó vỉa dọc 2 bên đường đối diện và quanh công trình
+  const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.7 });
+  const swSouthFar = new THREE.Mesh(new THREE.BoxGeometry(360, 0.16, 4.5), sidewalkMat);
+  swSouthFar.position.set(0, groundY + 0.02, roadSouthZ + 11.25);
+  const swEastFar = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.16, 360), sidewalkMat);
+  swEastFar.position.set(roadEastX + 12.25, groundY + 0.02, 0);
+  siteGroup.add(swSouthFar, swEastFar);
+
+  // Bó vỉa đá granite dọc mép đường phía tòa nhà (bỏ trống đoạn lối vào ram dốc & sảnh)
+  const curbSouthRight = new THREE.Mesh(new THREE.BoxGeometry(62, 0.16, 0.35), curbMat);
+  curbSouthRight.position.set(4, groundY + 0.04, roadSouthZ - 9.0);
+  const curbEast = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 46), curbMat);
+  curbEast.position.set(roadEastX - 10.0, groundY + 0.04, -2.5);
+  siteGroup.add(curbSouthRight, curbEast);
+
+  // Sảnh đón trả khách (Drop-off bay) lát đá ấm trước mái sảnh Canopy mặt Lê Văn Thiêm
+  const dropOffMat = new THREE.MeshStandardMaterial({ color: 0xb8b2a6, roughness: 0.78 });
+  const dropOffBay = new THREE.Mesh(new THREE.BoxGeometry(34, 0.06, 5.2), dropOffMat);
+  dropOffBay.position.set(-2, groundY + 0.03, 17.5);
+  dropOffBay.receiveShadow = true;
+  siteGroup.add(dropOffBay);
+
+  // Hàng trụ Bollard ngăn cách vỉa hè & sảnh đón khách
+  const bollardGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.72, 8);
+  for (let x = -18; x <= 14; x += 2.6) {
+    const bol = new THREE.Mesh(bollardGeo, materials.mullionDark);
+    bol.position.set(x, groundY + 0.36, 15.0);
+    siteGroup.add(bol);
+  }
 
   // Dashed road lane markings
   const dashMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
   for (let x = -140; x <= 140; x += 10) {
-    if (x > B.maxX + 1 && x < B.maxX + 23) continue;
+    if (x > roadEastX - 16 && x < roadEastX + 16) continue;
     const dash = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.02, 0.25), dashMat);
-    dash.position.set(x, groundY + 0.02, B.maxZ + 11);
+    dash.position.set(x, groundY + 0.02, roadSouthZ);
     siteGroup.add(dash);
   }
   for (let z = -140; z <= 140; z += 10) {
-    if (z > B.maxZ + 1 && z < B.maxZ + 21) continue;
+    if (z > roadSouthZ - 15 && z < roadSouthZ + 15) continue;
     const dash = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 4.5), dashMat);
-    dash.position.set(B.maxX + 12, groundY + 0.02, z);
+    dash.position.set(roadEastX, groundY + 0.02, z);
     siteGroup.add(dash);
   }
 
-  // Stylized urban trees along sidewalks
+  // Vạch qua đường cho người đi bộ (Zebra Crosswalks) tại 4 nhánh ngã tư + vạch dừng xe
+  for (let i = -7; i <= 7; i += 2) {
+    // 2 nhánh Tây & Đông trên đường Lê Văn Thiêm
+    const cwW = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.025, 0.9), dashMat);
+    cwW.position.set(roadEastX - 12.8, groundY + 0.02, roadSouthZ + i);
+    const cwE = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.025, 0.9), dashMat);
+    cwE.position.set(roadEastX + 12.8, groundY + 0.02, roadSouthZ + i);
+    siteGroup.add(cwW, cwE);
+  }
+  for (let i = -8; i <= 8; i += 2) {
+    // 2 nhánh Bắc & Nam trên đường Ngụy Như Kon Tum
+    const cwN = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.025, 3.4), dashMat);
+    cwN.position.set(roadEastX + i, groundY + 0.02, roadSouthZ - 11.8);
+    const cwS = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.025, 3.4), dashMat);
+    cwS.position.set(roadEastX + i, groundY + 0.02, roadSouthZ + 11.8);
+    siteGroup.add(cwN, cwS);
+  }
+
+  // 4 Trụ đèn tín hiệu giao thông tại ngã tư
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.7 });
+  const redLed = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  const greenLed = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  const tlCorners = [
+    [roadEastX - 10.6, roadSouthZ - 9.6, 0, true],
+    [roadEastX + 10.6, roadSouthZ + 9.6, Math.PI, true],
+    [roadEastX + 10.6, roadSouthZ - 9.6, -Math.PI / 2, false],
+    [roadEastX - 10.6, roadSouthZ + 9.6, Math.PI / 2, false],
+  ];
+  tlCorners.forEach(([tx, tz, rotY, isGreen]) => {
+    const tl = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 6.2, 8), poleMat);
+    post.position.y = 3.1;
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 4.2, 8), poleMat);
+    arm.rotation.z = Math.PI / 2;
+    arm.position.set(2.1, 6.0, 0);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.05, 0.32), blackBarMat);
+    box.position.set(3.2, 5.7, 0);
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), isGreen ? greenLed : redLed);
+    light.position.set(3.2, isGreen ? 5.42 : 5.95, 0.16);
+    tl.add(post, arm, box, light);
+    tl.position.set(tx, groundY, tz);
+    tl.rotation.y = rotY;
+    siteGroup.add(tl);
+  });
+
+  // Cột đèn chiếu sáng đường phố (Street Lamps) dọc 2 tuyến đường
+  function addStreetLamp(lx, lz, rotY) {
+    const lamp = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 7.6, 8), poleMat);
+    post.position.y = 3.8;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.1), poleMat);
+    arm.position.set(0.85, 7.55, 0);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.12, 0.28), materials.streetLampGlow);
+    head.position.set(1.65, 7.46, 0);
+    lamp.add(post, arm, head);
+    lamp.position.set(lx, groundY, lz);
+    lamp.rotation.y = rotY;
+    siteGroup.add(lamp);
+  }
+  [-44, -22, 0, 22].forEach((x) => {
+    addStreetLamp(x, roadSouthZ - 9.4, -Math.PI / 2);
+    addStreetLamp(x + 8, roadSouthZ + 9.4, Math.PI / 2);
+  });
+  [-32, -12, 8, 52].forEach((z) => {
+    addStreetLamp(roadEastX - 10.4, z, 0);
+    addStreetLamp(roadEastX + 10.4, z + 6, Math.PI);
+  });
+
+  // --- C. CẢNH QUAN BỒN HOA, THẢM CỎ & CÂY XANH ĐÔ THỊ ---
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x3f7d4c, roughness: 0.92 });
+  const planterSpecs = [
+    [-23.5, 16.2, 6.8, 2.2],
+    [22.5, 16.2, 10.5, 2.2],
+    [31.8, -8.5, 2.6, 16.0],
+    [-4.0, -18.5, 36.0, 5.2],
+  ];
+  planterSpecs.forEach(([px, pz, pw, pd]) => {
+    const border = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.4, 0.42, pd + 0.4), curbMat);
+    border.position.set(px, groundY + 0.21, pz);
+    const grass = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.46, pd), grassMat);
+    grass.position.set(px, groundY + 0.23, pz);
+    siteGroup.add(border, grass);
+  });
+
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f6f4e, roughness: 0.8 });
+  const leafLightMat = new THREE.MeshStandardMaterial({ color: 0x3d8b5f, roughness: 0.82 });
   const treeCoords = [
-    [-26, 20.5], [-16, 20.5], [14, 20.5], [24, 20.5],
-    [35.2, 8], [35.2, -4], [35.2, -16],
+    [-25, 19.6], [-15, 19.6], [15, 19.6], [26, 19.6],
+    [34.2, 11], [34.2, -1], [34.2, -13], [34.2, -23],
+    [-20, -18.5], [-6, -18.5], [8, -18.5], [22, -18.5],
+    [-22, roadSouthZ + 11.2], [6, roadSouthZ + 11.2], [28, roadSouthZ + 11.2],
+    [roadEastX + 12.2, -18], [roadEastX + 12.2, 4], [roadEastX + 12.2, 46],
   ];
-  treeCoords.forEach(([tx, tz]) => {
+  treeCoords.forEach(([tx, tz], i) => {
     const tree = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.8, 7), trunkMat);
-    trunk.position.y = 1.4;
-    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1, 1), leafMat);
-    crown.position.y = 3.8;
-    crown.castShadow = true;
-    tree.add(trunk, crown);
+    const pit = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 1.5), curbMat);
+    pit.position.y = 0.06;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 2.9, 7), trunkMat);
+    trunk.position.y = 1.45;
+    const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.9, 1), i % 2 === 0 ? leafMat : leafLightMat);
+    crown1.position.y = 3.8;
+    crown1.castShadow = true;
+    const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 1), leafLightMat);
+    crown2.position.set(0.5, 4.7, -0.3);
+    tree.add(pit, trunk, crown1, crown2);
     tree.position.set(tx, groundY, tz);
     siteGroup.add(tree);
   });
+
+  // --- D. XE Ô TÔ MÔ PHỎNG TỶ LỆ (TRÊN ĐƯỜNG PHỐ & ĐANG CHẠY TRÊN RAM DỐC) ---
+  function addStylizedCar(cx, cy, cz, rotY, slopePitch, bodyColor) {
+    const car = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.3, metalness: 0.5 });
+    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.6 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.62, 4.3), bodyMat);
+    body.position.y = 0.52;
+    body.castShadow = true;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.56, 2.2), cabinMat);
+    cabin.position.set(0, 1.05, -0.15);
+    car.add(body, cabin);
+
+    const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 10);
+    wGeo.rotateZ(Math.PI / 2);
+    [[-0.92, 1.25], [0.92, 1.25], [-0.92, -1.25], [0.92, -1.25]].forEach(([wx, wz]) => {
+      const wheel = new THREE.Mesh(wGeo, wheelMat);
+      wheel.position.set(wx, 0.32, wz);
+      car.add(wheel);
+    });
+
+    // Đèn pha trắng trước & đèn hậu đỏ sau
+    const headL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 0.06), dashMat);
+    headL.position.set(-0.6, 0.58, 2.16);
+    const headR = headL.clone();
+    headR.position.x = 0.6;
+    const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.06), redLed);
+    tailL.position.set(-0.58, 0.58, -2.16);
+    const tailR = tailL.clone();
+    tailR.position.x = 0.58;
+    car.add(headL, headR, tailL, tailR);
+
+    car.position.set(cx, cy, cz);
+    car.rotation.order = 'YXZ';
+    car.rotation.y = rotY;
+    car.rotation.x = slopePitch;
+    siteGroup.add(car);
+  }
+
+  // 2 xe đang di chuyển trên ram dốc xuống/lên hầm B1
+  const entrySlope = Math.atan2(PROJECT_INFO.sidewalkElevation - (-5.0), R.entryStartZ - R.entryEndZ);
+  addStylizedCar(rampCx + 1.35, -1.7, 7.0, Math.PI, entrySlope, 0xe2e8f0);  // Xe trắng đang xuống hầm
+  addStylizedCar(rampCx - 1.35, -3.4, -2.0, 0, -entrySlope, 0x38bdf8);     // Xe xanh đang lên từ B1
+
+  // Xe lưu thông trên đường Lê Văn Thiêm, Ngụy Như Kon Tum & sảnh Drop-off
+  addStylizedCar(-4, groundY + 0.05, 17.5, Math.PI / 2, 0, 0x1e293b);      // Xe đón khách ở Drop-off
+  addStylizedCar(-26, groundY + 0.02, roadSouthZ - 4.2, -Math.PI / 2, 0, 0xf8fafc);
+  addStylizedCar(14, groundY + 0.02, roadSouthZ + 4.2, Math.PI / 2, 0, 0x64748b);
+  addStylizedCar(roadEastX - 4.5, groundY + 0.02, -16, 0, 0, 0x94a3b8);
+  addStylizedCar(roadEastX + 4.5, groundY + 0.02, 4, Math.PI, 0, 0x334155);
 
   // Subtle ghosted surrounding context buildings for urban scale
   const ctxMat = new THREE.MeshStandardMaterial({
@@ -2145,9 +2632,9 @@ function buildSiteAndStreets() {
     [-75, 16, -28, 36, 32, 26],
     [-68, 28, 12, 24, 56, 20],
     [10, 22, -62, 48, 44, 24],
-    [76, 30, -18, 28, 60, 34],
-    [74, 18, 48, 32, 36, 26],
-    [-18, 14, 54, 44, 28, 22],
+    [82, 30, -18, 28, 60, 34],
+    [80, 18, 56, 32, 36, 26],
+    [-18, 14, 60, 44, 28, 22],
   ];
   contextSpecs.forEach(([x, y, z, w, h, d]) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ctxMat);
@@ -2187,6 +2674,8 @@ function setLightingMode(mode) {
     materials.interiorCool.emissiveIntensity = 0.0;
     materials.canopyLed.emissiveIntensity = 0.35;
     materials.ledPodiumWarm.emissiveIntensity = 0.0;
+    materials.rampLed.emissiveIntensity = 0.55;
+    materials.streetLampGlow.emissiveIntensity = 0.15;
     canopyLights.forEach((l) => (l.intensity = 0));
     dmxStripMaterials.forEach((m) => (m.emissiveIntensity = 0.0));
   } else {
@@ -2206,6 +2695,8 @@ function setLightingMode(mode) {
     materials.interiorCool.emissiveIntensity = 0.55;
     materials.canopyLed.emissiveIntensity = 2.4;
     materials.ledPodiumWarm.emissiveIntensity = 2.2;
+    materials.rampLed.emissiveIntensity = 2.1;
+    materials.streetLampGlow.emissiveIntensity = 2.8;
     canopyLights.forEach((l) => (l.intensity = 18));
 
     if (mode === 'night_static') {
