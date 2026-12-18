@@ -2462,6 +2462,160 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
 }
 
 
+// Dựng hệ bãi đỗ Ô TÔ (Hầm B2, B3, B4) & KHU ĐỖ XE MÁY 2 BÁNH (Hầm B2) theo chính xác A-2B.01, A-2B.02, A-2B.03
+function buildBasementParking(fl, fGroup) {
+  if (fl.id === 'B1') return; // Hầm 1 là TMDV & phòng kỹ thuật (A-2B.04)
+
+  const y = fl.y + 0.02;
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const stopperMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+  const cabinGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.7 });
+  const carPalette = [0xf1f5f9, 0x94a3b8, 0x334155, 0x1e3a8a, 0x475569, 0xdbeafe, 0x7f1d1d];
+  const bikePalette = [0xdc2626, 0x2563eb, 0xf8fafc, 0x1e293b, 0x16a34a, 0xeab308];
+
+  // Shared geometries để dựng hàng trăm ô đỗ & xe cực nhẹ, mượt 60fps
+  const carBodyGeo = new THREE.BoxGeometry(1.78, 0.56, 4.15);
+  const carCabGeo = new THREE.BoxGeometry(1.52, 0.48, 2.05);
+  const carWheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.2, 8);
+  carWheelGeo.rotateZ(Math.PI / 2);
+  const stopperGeo = new THREE.BoxGeometry(1.6, 0.11, 0.16);
+
+  const bikeBodyGeo = new THREE.BoxGeometry(0.42, 0.52, 1.55);
+  const bikeHandleGeo = new THREE.BoxGeometry(0.68, 0.06, 0.08);
+  const bikeWheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.1, 8);
+  bikeWheelGeo.rotateZ(Math.PI / 2);
+
+  let seed = fl.id === 'B4' ? 11 : fl.id === 'B3' ? 23 : 37;
+  function nextRand() {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  }
+
+  // Vẽ 1 ô đỗ ô tô (2.5m x 5.2m) + cục chặn bánh + xe ô tô 3D (xác suất ~65% có xe đậu)
+  function addCarBay(gx, gy, rotY, forceCar = null) {
+    const cx = toWorldX(gx);
+    const cz = toWorldZ(gy);
+    const bay = new THREE.Group();
+    bay.position.set(cx, y, cz);
+    bay.rotation.y = rotY;
+
+    // 2 vạch sơn biên trắng + vạch đầu ô + cục chặn bánh cao su vàng
+    const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.015, 5.0), lineMat);
+    sideL.position.set(-1.25, 0, 0);
+    const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.015, 5.0), lineMat);
+    sideR.position.set(1.25, 0, 0);
+    const backL = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.015, 0.08), lineMat);
+    backL.position.set(0, 0, -2.5);
+    const stop = new THREE.Mesh(stopperGeo, stopperMat);
+    stop.position.set(0, 0.055, -1.85);
+    bay.add(sideL, sideR, backL, stop);
+
+    const hasCar = forceCar !== null ? forceCar : nextRand() < 0.62;
+    if (hasCar) {
+      const cColor = carPalette[Math.floor(nextRand() * carPalette.length)];
+      const bodyMat = new THREE.MeshStandardMaterial({ color: cColor, roughness: 0.35, metalness: 0.55 });
+      const body = new THREE.Mesh(carBodyGeo, bodyMat);
+      body.position.y = 0.52;
+      const cab = new THREE.Mesh(carCabGeo, cabinGlassMat);
+      cab.position.set(0, 0.98, -0.15);
+      bay.add(body, cab);
+      [[-0.86, 1.25], [0.86, 1.25], [-0.86, -1.25], [0.86, -1.25]].forEach(([wx, wz]) => {
+        const w = new THREE.Mesh(carWheelGeo, wheelMat);
+        w.position.set(wx, 0.28, wz);
+        bay.add(w);
+      });
+    }
+    fGroup.add(bay);
+  }
+
+  // Vẽ dãy đỗ ô tô dọc theo phương X hoặc Y
+  function addCarRowX(gxStart, gxEnd, gy, rotY, step = 2.65) {
+    for (let gx = gxStart; gx <= gxEnd; gx += step) {
+      addCarBay(gx, gy, rotY);
+    }
+  }
+  function addCarRowY(gx, gyStart, gyEnd, rotY, step = 2.65) {
+    for (let gy = gyStart; gy <= gyEnd; gy += step) {
+      addCarBay(gx, gy, rotY);
+    }
+  }
+
+  if (fl.id === 'B4' || fl.id === 'B3') {
+    // 1. Dãy ô tô dọc tường vây Bắc (Y4-Y5, X1->X8) — 18 chỗ (A-2B.01 & A-2B.02)
+    addCarRowX(10.0, 58.0, 41.0, 0, 2.75);
+    // 2. Dãy ô tô dọc phía Nam lõi thang (X3.5->X7, Y1-Y2) — 8 chỗ
+    addCarRowX(31.0, 52.5, 16.0, Math.PI, 2.75);
+    // 3. Dãy ô tô cụm giữa Đông lõi thang (X6-X7, Y2-Y3) — 4 chỗ quay ngang
+    addCarRowY(50.2, 20.5, 29.0, -Math.PI / 2, 2.75);
+    // 4. Dãy ô tô dọc biên Đông (X8-X9, Y1.5-Y3.5) — 6 chỗ quay ngang
+    addCarRowY(63.2, 11.5, 27.5, Math.PI / 2, 2.75);
+    // 5. Dãy ô tô phía Tây đường dốc (X1-X2, Y2.5-Y3) — 3 chỗ
+    addCarRowX(10.0, 15.2, 28.2, 0, 2.6);
+    // 6. Riêng Hầm B4 (A-2B.01): dãy ô tô dọc biên Nam (Y0-Y1, X1->X7) — 16 chỗ (vì bể XLNT nằm từ B3 trở lên)
+    if (fl.id === 'B4') {
+      addCarRowX(10.0, 54.0, 3.2, Math.PI, 2.75);
+    }
+  } else if (fl.id === 'B2') {
+    // Hầm B2 (A-2B.03):
+    // 1. Vùng đỗ Ô TÔ phía Nam lõi thang & Tây đường dốc
+    addCarRowX(31.0, 44.5, 16.0, Math.PI, 2.75);
+    addCarRowX(10.0, 15.2, 28.2, 0, 2.6);
+
+    // 2. KHU ĐỂ XE 2 BÁNH (XE MÁY) rộng lớn phía Đông lõi thang (X5.5-X8.5, Y1.5-Y3, gx: 45.5..64.5, gy: 10.5..30.0)
+    const zoneMinX = toWorldX(45.5), zoneMaxX = toWorldX(64.5);
+    const zoneMinZ = toWorldZ(30.0), zoneMaxZ = toWorldZ(10.5);
+    const zw = zoneMaxX - zoneMinX;
+    const zd = zoneMaxZ - zoneMinZ;
+    const zcx = (zoneMinX + zoneMaxX) / 2;
+    const zcz = (zoneMinZ + zoneMaxZ) / 2;
+
+    // Sơn nền epoxy xanh nhạt khu vực đỗ xe máy + viền vàng
+    const epoxyMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7, transparent: true, opacity: 0.32 });
+    const epoxyFloor = new THREE.Mesh(new THREE.BoxGeometry(zw, 0.02, zd), epoxyMat);
+    epoxyFloor.position.set(zcx, y, zcz);
+    fGroup.add(epoxyFloor);
+
+    // 4 dãy hàng đỗ xe máy song song theo phương Đông-Tây (cách nhau lối đi 2.4m)
+    const rowGYs = [12.5, 17.5, 22.5, 27.5];
+    rowGYs.forEach((rgy) => {
+      const rz = toWorldZ(rgy);
+      // Vạch kẻ đường biên hàng xe máy
+      const rowLine = new THREE.Mesh(new THREE.BoxGeometry(zw - 1.2, 0.015, 0.07), lineMat);
+      rowLine.position.set(zcx, y + 0.01, rz);
+      fGroup.add(rowLine);
+
+      // Dựng 2 dãy xe máy đấu đầu dọc 2 bên vạch kẻ (mỗi hàng ~14-16 xe)
+      for (let gx = 46.8; gx <= 63.4; gx += 1.05) {
+        if (nextRand() > 0.72) continue; // Chừa khoảng trống tự nhiên
+        const bx = toWorldX(gx);
+        [-1, 1].forEach((side) => {
+          if (nextRand() > 0.75) return;
+          const bGroup = new THREE.Group();
+          bGroup.position.set(bx, y + 0.02, rz + side * 0.95);
+          bGroup.rotation.y = side === 1 ? 0 : Math.PI;
+          const bCol = bikePalette[Math.floor(nextRand() * bikePalette.length)];
+          const bMat = new THREE.MeshStandardMaterial({ color: bCol, roughness: 0.4, metalness: 0.45 });
+          const body = new THREE.Mesh(bikeBodyGeo, bMat);
+          body.position.y = 0.54;
+          const handle = new THREE.Mesh(bikeHandleGeo, wheelMat);
+          handle.position.set(0, 0.96, 0.48);
+          const wF = new THREE.Mesh(bikeWheelGeo, wheelMat);
+          wF.position.set(0, 0.24, 0.52);
+          const wB = new THREE.Mesh(bikeWheelGeo, wheelMat);
+          wB.position.set(0, 0.24, -0.52);
+          bGroup.add(body, handle, wF, wB);
+          fGroup.add(bGroup);
+        });
+      }
+    });
+
+    const bikeLbl = createBasementLabel('KHU ĐỖ XE MÁY (HẦM 2)', '#14b8a6');
+    bikeLbl.position.set(zcx, fl.y + 3.4, zcz);
+    fGroup.add(bikeLbl);
+  }
+}
+
 function buildBasements() {
   const bw = B.width;
   const bd = B.depth;
@@ -2506,18 +2660,8 @@ function buildBasements() {
     slab.castShadow = false;
     fGroup.add(slab);
 
-    // Subtle parking bay lines on each basement floor (avoiding DD1 ramp corridor X2-X3)
-    const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 });
-    const linePts = [];
-    for (let x = B.minX + 3.5; x <= B.maxX - 4; x += 5.5) {
-      if (x > R.minX - 1.5 && x < R.maxX + 1.5) continue;
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 2.5));
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 8.0));
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.maxZ - 8.0));
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.maxZ - 2.5));
-    }
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
-    fGroup.add(new THREE.LineSegments(lineGeo, lineMat));
+    // Bãi đỗ Ô TÔ (B2-B4) & Khu đỗ XE MÁY (B2) chi tiết đúng bản vẽ A-2B.01..A-2B.03
+    buildBasementParking(fl, fGroup);
 
     // Columns across full X0-X9 x Y0-Y5 grid (cột nằm đúng lưới trục X2, X3 ngoài lòng dốc 8.15m)
     const colGeo = new THREE.BoxGeometry(0.75, fl.height, 0.75);
