@@ -1730,76 +1730,6 @@ function createB1CurvedRampSegment(yStart, yEnd) {
   return cGroup;
 }
 
-function buildBasements() {
-  const bw = B.width;
-  const bd = B.depth;
-  const bcx = (B.minX + B.maxX) / 2;
-  const bcz = (B.minZ + B.maxZ) / 2;
-  const R = DIMENSIONS.ramp;
-
-  function createBasementSlabWithRampHole(hasHole) {
-    const shape = new THREE.Shape();
-    shape.moveTo(B.minX, -B.minZ);
-    shape.lineTo(B.maxX, -B.minZ);
-    shape.lineTo(B.maxX, -B.maxZ);
-    shape.lineTo(B.minX, -B.maxZ);
-    shape.closePath();
-
-    if (hasHole) {
-      // Lỗ mở đường dốc DD1 giữa trục X2-X3 từ trục Y3 (-12.40) tới Y2-5.7m (+5.30)
-      const hole = new THREE.Path();
-      hole.moveTo(R.minX, -R.innerEndZ);
-      hole.lineTo(R.maxX, -R.innerEndZ);
-      hole.lineTo(R.maxX, -R.innerStartZ);
-      hole.lineTo(R.minX, -R.innerStartZ);
-      hole.closePath();
-      shape.holes.push(hole);
-    }
-    return shape;
-  }
-
-  // Basement slabs B4 -> B1
-  const basementFloors = FLOORS.filter((f) => f.zone === 'basement');
-  basementFloors.forEach((fl, idx) => {
-    const fGroup = new THREE.Group();
-    fGroup.name = `Floor_${fl.id}`;
-    basementGroup.add(fGroup);
-    floorStructureGroups[idx] = fGroup;
-    floorFacadeGroups[idx] = new THREE.Group(); // empty placeholder for basement facade
-
-    const slabThickness = fl.id === 'B4' ? 0.9 : 0.35;
-    const hasRampCutout = fl.id !== 'B4';
-    const slabShape = createBasementSlabWithRampHole(hasRampCutout);
-    const slab = extrudeHorizontalSlab(slabShape, slabThickness, fl.y - slabThickness, materials.concreteBasement);
-    slab.castShadow = false;
-    fGroup.add(slab);
-
-    // Subtle parking bay lines on each basement floor (avoiding DD1 ramp corridor X2-X3)
-    const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 });
-    const linePts = [];
-    for (let x = B.minX + 3.5; x <= B.maxX - 4; x += 5.5) {
-      if (x > R.minX - 1.5 && x < R.maxX + 1.5) continue;
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 2.5));
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 8.0));
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.maxZ - 8.0));
-      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.maxZ - 2.5));
-    }
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
-    fGroup.add(new THREE.LineSegments(lineGeo, lineMat));
-
-    // Columns across full X0-X9 x Y0-Y5 grid (cột nằm đúng lưới trục X2, X3 ngoài lòng dốc 8.15m)
-    const colGeo = new THREE.BoxGeometry(0.75, fl.height, 0.75);
-    GRID_X.forEach((gx) => {
-      GRID_Y.forEach((gy) => {
-        const cx = toWorldX(gx.pos);
-        const cz = toWorldZ(gy.pos);
-        if (cx > R.minX + 0.1 && cx < R.maxX - 0.1 && cz > R.entryStartZ - 0.5 && cz < R.innerEndZ + 0.5) return;
-        const col = new THREE.Mesh(colGeo, materials.column);
-        col.position.set(cx, fl.y + fl.height / 2, cz);
-        fGroup.add(col);
-      });
-    });
-
 // Tạo nhãn 3D nổi gọn sắc nét cho từng bể nước, phòng kỹ thuật & lõi thang dưới hầm
 function createBasementLabel(text, accentHex = '#38bdf8') {
   const canvas = document.createElement('canvas');
@@ -2265,6 +2195,77 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     addMasonryRoomEnclosure(fGroup, fl.y, 2.8, 8.2, 16.0, 1.0, 5.8, 'N', 0.2, materials.masonryWallBasement);
   }
 }
+
+
+function buildBasements() {
+  const bw = B.width;
+  const bd = B.depth;
+  const bcx = (B.minX + B.maxX) / 2;
+  const bcz = (B.minZ + B.maxZ) / 2;
+  const R = DIMENSIONS.ramp;
+
+  function createBasementSlabWithRampHole(hasHole) {
+    const shape = new THREE.Shape();
+    shape.moveTo(B.minX, -B.minZ);
+    shape.lineTo(B.maxX, -B.minZ);
+    shape.lineTo(B.maxX, -B.maxZ);
+    shape.lineTo(B.minX, -B.maxZ);
+    shape.closePath();
+
+    if (hasHole) {
+      // Lỗ mở đường dốc DD1 giữa trục X2-X3 từ trục Y3 (-12.40) tới Y2-5.7m (+5.30)
+      const hole = new THREE.Path();
+      hole.moveTo(R.minX, -R.innerEndZ);
+      hole.lineTo(R.maxX, -R.innerEndZ);
+      hole.lineTo(R.maxX, -R.innerStartZ);
+      hole.lineTo(R.minX, -R.innerStartZ);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    return shape;
+  }
+
+  // Basement slabs B4 -> B1
+  const basementFloors = FLOORS.filter((f) => f.zone === 'basement');
+  basementFloors.forEach((fl, idx) => {
+    const fGroup = new THREE.Group();
+    fGroup.name = `Floor_${fl.id}`;
+    basementGroup.add(fGroup);
+    floorStructureGroups[idx] = fGroup;
+    floorFacadeGroups[idx] = new THREE.Group(); // empty placeholder for basement facade
+
+    const slabThickness = fl.id === 'B4' ? 0.9 : 0.35;
+    const hasRampCutout = fl.id !== 'B4';
+    const slabShape = createBasementSlabWithRampHole(hasRampCutout);
+    const slab = extrudeHorizontalSlab(slabShape, slabThickness, fl.y - slabThickness, materials.concreteBasement);
+    slab.castShadow = false;
+    fGroup.add(slab);
+
+    // Subtle parking bay lines on each basement floor (avoiding DD1 ramp corridor X2-X3)
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 });
+    const linePts = [];
+    for (let x = B.minX + 3.5; x <= B.maxX - 4; x += 5.5) {
+      if (x > R.minX - 1.5 && x < R.maxX + 1.5) continue;
+      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 2.5));
+      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.minZ + 8.0));
+      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.maxZ - 8.0));
+      linePts.push(new THREE.Vector3(x, fl.y + 0.03, B.maxZ - 2.5));
+    }
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+    fGroup.add(new THREE.LineSegments(lineGeo, lineMat));
+
+    // Columns across full X0-X9 x Y0-Y5 grid (cột nằm đúng lưới trục X2, X3 ngoài lòng dốc 8.15m)
+    const colGeo = new THREE.BoxGeometry(0.75, fl.height, 0.75);
+    GRID_X.forEach((gx) => {
+      GRID_Y.forEach((gy) => {
+        const cx = toWorldX(gx.pos);
+        const cz = toWorldZ(gy.pos);
+        if (cx > R.minX + 0.1 && cx < R.maxX - 0.1 && cz > R.entryStartZ - 0.5 && cz < R.innerEndZ + 0.5) return;
+        const col = new THREE.Mesh(colGeo, materials.column);
+        col.position.set(cx, fl.y + fl.height / 2, cz);
+        fGroup.add(col);
+      });
+    });
 
     // Dựng chi tiết hệ bể (PCCC, Nước thô, Nước tinh, XLNT), trạm biến áp, máy phát, bơm & lõi thang máy hầm
     buildBasementCoreAndTechnical(fl, fGroup);
