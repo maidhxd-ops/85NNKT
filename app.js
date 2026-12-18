@@ -11,7 +11,7 @@ import {
   CAMERA_PRESETS,
   PROJECT_INFO,
   BASEMENT_SYSTEMS,
-} from './building-data.js?v=13';
+} from './building-data.js?v=14';
 
 // ============================================================================
 // 1. SCENE, CAMERA, RENDERER & CONTROLS
@@ -230,6 +230,26 @@ const materials = {
   wcPartition: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.1 }),
   wcCounter: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.2 }),
   wcTileFloor: new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.5, metalness: 0.05 }),
+  // Vật liệu Inox Vàng Đồng (Brushed Brass / Gold) & Kính cường lực trong cho Cửa Sảnh Tầng 1 "X TOWER"
+  brassGold: new THREE.MeshStandardMaterial({
+    color: 0xd4af37,
+    roughness: 0.28,
+    metalness: 0.85,
+  }),
+  brassGoldDark: new THREE.MeshStandardMaterial({
+    color: 0x9a7b2c,
+    roughness: 0.35,
+    metalness: 0.82,
+  }),
+  lobbyDoorGlass: new THREE.MeshPhysicalMaterial({
+    color: 0xdbeafe,
+    roughness: 0.06,
+    metalness: 0.12,
+    transmission: 0.55,
+    transparent: true,
+    opacity: 0.72,
+    reflectivity: 0.9,
+  }),
 
   // Ramp & Street Infrastructure materials
   rampAsphalt: new THREE.MeshStandardMaterial({ color: 0x26303e, roughness: 0.9, metalness: 0.05 }),
@@ -1738,13 +1758,163 @@ function buildPodiumFacade(fGroup, fl) {
   westGlass.position.set(T.minX + inset, yMid, 0);
   fGroup.add(rearLeftWall, rearRightWall, rearAboveRamp, westGlass);
 
-  // Dark aluminum vertical mullions along front & east podium
+  // Dark aluminum vertical mullions along front & east podium (chừa khoảng lắp cụm cửa sảnh chính X TOWER rộng 8.35m)
+  const entranceCx = (DIMENSIONS.canopy.entranceMinX + DIMENSIONS.canopy.entranceMaxX) / 2;
+  const doorTotalW = 8.35;
   const mulGeo = new THREE.BoxGeometry(0.14, h, 0.24);
   for (let x = T.minX + 1.5; x < T.maxX - T.chamfer; x += 2.4) {
+    if (Math.abs(x - entranceCx) < doorTotalW / 2 + 0.4) continue;
     const m = new THREE.Mesh(mulGeo, materials.mullionDark);
     m.position.set(x, yMid, T.maxZ - inset + 0.05);
     fGroup.add(m);
   }
+
+  // --- CỤM CỬA SẢNH CHÍNH TẦNG 1 "X TOWER" (8350mm x 4100mm, KHUNG INOX VÀNG ĐỒNG) ---
+  buildMainLobbyEntranceDoor(fGroup, entranceCx, fl.y, T.maxZ - inset + 0.12);
+}
+
+// Dựng chính xác cụm cửa sảnh tầng 1 theo bản vẽ Mặt đứng tổng thể (8.35m x 4.10m):
+// - Trái & Phải: Cửa bản lề sàn 2 cánh khung inox vàng đồng (2.275m x 3.10m) + 2 ô kính trên (0.68m)
+// - Giữa: Cửa tự động 2 cánh (1.80m) + 2 ô kính cố định (1.00m mỗi bên) = 3.80m x 3.10m
+// - Dải Canopy cửa xoay inox vàng đồng cao 0.32m + Tấm ốp inox vàng đồng kín (3.80m x 0.68m) có chữ nổi "X TOWER"
+function buildMainLobbyEntranceDoor(fGroup, cx, baseY, zPos) {
+  const dGroup = new THREE.Group();
+  dGroup.name = 'Main_Lobby_Entrance_X_TOWER';
+  dGroup.position.set(cx, baseY, zPos);
+
+  const sideW = 2.275;
+  const centerW = 3.80;
+  const totalW = sideW * 2 + centerW; // 8.35m
+  const doorH = 3.10;   // chiều cao lọt sáng
+  const bandH = 0.32;   // canopy cửa xoay
+  const topH = 0.68;    // vách kính / tấm ốp inox vàng đồng trên cùng
+  const totalH = doorH + bandH + topH; // 4.10m
+  const fT = 0.10;      // bề dày khung inox
+  const fD = 0.16;      // chiều sâu khung
+
+  // Nền hậu tối nhẹ sau kính để tạo chiều sâu sảnh sang trọng
+  const backShadow = new THREE.Mesh(
+    new THREE.BoxGeometry(totalW - 0.1, totalH - 0.05, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7, transparent: true, opacity: 0.55 })
+  );
+  backShadow.position.set(0, totalH / 2, -0.09);
+  dGroup.add(backShadow);
+
+  // 1. Dải ngang Canopy cửa xoay inox vàng đồng (cao 320mm chạy suốt 8350mm) & thanh đỉnh trên cùng
+  const bandMesh = new THREE.Mesh(new THREE.BoxGeometry(totalW, bandH, fD + 0.04), materials.brassGold);
+  bandMesh.position.set(0, doorH + bandH / 2, 0.02);
+  const topTrim = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.08, 0.09, fD + 0.06), materials.brassGold);
+  topTrim.position.set(0, totalH - 0.045, 0.02);
+  const botTrack = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.06, fD), materials.brassGoldDark);
+  botTrack.position.set(0, 0.03, 0);
+  dGroup.add(bandMesh, topTrim, botTrack);
+
+  // 4 Trụ đứng chính inox vàng đồng phân chia 3 khoang (2.275 | 3.80 | 2.275)
+  [-totalW / 2, -centerW / 2, centerW / 2, totalW / 2].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, totalH, fD + 0.04), materials.brassGold);
+    post.position.set(px, totalH / 2, 0.01);
+    dGroup.add(post);
+  });
+
+  // 2. Khoang giữa (W = 3.80m): Tấm ốp inox vàng đồng kín (3.80m x 0.68m) + Chữ nổi "X TOWER" (căn đôi ô 1.80m x 0.68m)
+  const signPanel = new THREE.Mesh(new THREE.BoxGeometry(centerW - 0.06, topH, fD + 0.04), materials.brassGold);
+  signPanel.position.set(0, doorH + bandH + topH / 2, 0.02);
+  dGroup.add(signPanel);
+
+  // Tạo chữ nổi 3D sắc nét "X TOWER" bằng CanvasTexture ánh kim nổi bật trên nền inox vàng đồng
+  const signCanvas = document.createElement('canvas');
+  signCanvas.width = 1024;
+  signCanvas.height = 256;
+  const ctx = signCanvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 1024, 256);
+  grad.addColorStop(0, '#c8a245');
+  grad.addColorStop(0.5, '#e5c873');
+  grad.addColorStop(1, '#b68e32');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 256);
+  // Bóng đổ nổi 3D của chữ
+  ctx.font = 'bold 138px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#4a3508';
+  ctx.fillText('X TOWER', 518, 136);
+  // Thân chữ vàng đồng sáng ánh kim + viền đậm sắc nét
+  ctx.fillStyle = '#fff5cc';
+  ctx.strokeStyle = '#6b4f12';
+  ctx.lineWidth = 6;
+  ctx.fillText('X TOWER', 512, 130);
+  ctx.strokeText('X TOWER', 512, 130);
+
+  const signTex = new THREE.CanvasTexture(signCanvas);
+  signTex.anisotropy = 8;
+  const signFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, topH - 0.06),
+    new THREE.MeshStandardMaterial({
+      map: signTex,
+      roughness: 0.25,
+      metalness: 0.65,
+      emissive: 0xd4af37,
+      emissiveIntensity: 0.18,
+    })
+  );
+  signFace.position.set(0, doorH + bandH + topH / 2, (fD + 0.04) / 2 + 0.03);
+  dGroup.add(signFace);
+
+  // 2 vách chia ô giữa (1000 | 1800 | 1000) của cụm cửa tự động giữa (3.80m x 3.10m)
+  [-0.9, 0.9].forEach((mx) => {
+    const mul = new THREE.Mesh(new THREE.BoxGeometry(0.09, doorH, fD), materials.brassGold);
+    mul.position.set(mx, doorH / 2, 0);
+    dGroup.add(mul);
+  });
+  // Kính 2 ô cố định hai bên (1.00m) + 2 cánh cửa trượt/xoay tự động giữa (0.90m mỗi cánh)
+  const centerGlass = new THREE.Mesh(new THREE.BoxGeometry(centerW - 0.16, doorH - 0.12, 0.05), materials.lobbyDoorGlass);
+  centerGlass.position.set(0, doorH / 2, 0);
+  const centerSplit = new THREE.Mesh(new THREE.BoxGeometry(0.11, doorH, fD * 0.85), materials.brassGold);
+  centerSplit.position.set(0, doorH / 2, 0.01);
+  // 2 tay nắm ngang giữa 2 cánh cửa tự động
+  [-0.22, 0.22].forEach((hx) => {
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.08), materials.brassGoldDark);
+    handle.position.set(hx, 1.15, 0.08);
+    dGroup.add(handle);
+  });
+  dGroup.add(centerGlass, centerSplit);
+
+  // 3. Hai cụm cửa bản lề sàn 2 cánh bên Trái & Phải (mỗi cụm W = 2.275m, H = 3.10m + 2 ô kính trên cao 0.68m)
+  [-1, 1].forEach((side) => {
+    const sx = side * (centerW / 2 + sideW / 2);
+
+    // Kính 2 cánh cửa bản lề sàn (2.275m x 3.10m)
+    const leafGlass = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.16, doorH - 0.14, 0.05), materials.lobbyDoorGlass);
+    leafGlass.position.set(sx, doorH / 2, 0);
+    // Đố giữa 2 cánh cửa bản lề sàn + khung bao cánh inox vàng đồng
+    const leafSplit = new THREE.Mesh(new THREE.BoxGeometry(0.12, doorH, fD * 0.85), materials.brassGold);
+    leafSplit.position.set(sx, doorH / 2, 0.01);
+    const leafTop = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.1, fT, fD * 0.9), materials.brassGold);
+    leafTop.position.set(sx, doorH - fT / 2, 0.01);
+    const leafBot = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.1, 0.12, fD * 0.9), materials.brassGold);
+    leafBot.position.set(sx, 0.06, 0.01);
+    // Cặp tay nắm đứng dài inox vàng đồng 2 cánh cửa bản lề sàn
+    [-0.12, 0.12].forEach((hx) => {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.1, 8), materials.brassGoldDark);
+      bar.position.set(sx + hx, 1.25, 0.10);
+      dGroup.add(bar);
+    });
+
+    // Vách kính trên cùng khung inox vàng đồng (2.275m x 0.68m, chia 2 ô kính)
+    const topGlass = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.18, topH - 0.14, 0.05), materials.lobbyDoorGlass);
+    topGlass.position.set(sx, doorH + bandH + topH / 2, 0);
+    const topMidMul = new THREE.Mesh(new THREE.BoxGeometry(0.09, topH, fD), materials.brassGold);
+    topMidMul.position.set(sx, doorH + bandH + topH / 2, 0.01);
+
+    dGroup.add(leafGlass, leafSplit, leafTop, leafBot, topGlass, topMidMul);
+  });
+
+  // Đèn rọi nhẹ từ trên mái Canopy xuống bảng chữ X TOWER cho nổi bật cả ngày lẫn đêm
+  const signLight = new THREE.PointLight(0xffe8a3, 4.5, 10, 1.6);
+  signLight.position.set(0, totalH + 0.35, 1.4);
+  dGroup.add(signLight);
+
+  fGroup.add(dGroup);
 }
 
 function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {

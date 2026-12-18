@@ -354,6 +354,14 @@ export const CAMERA_PRESETS = {
     sliceIndex: FLOORS.length,
     showBasement: false,
   },
+  lobbyDoor: {
+    label: 'Cửa sảnh X Tower',
+    pos: [-0.7, 3.0, 26.5],
+    target: [-0.7, 2.2, 13.0],
+    sliceIndex: FLOORS.length,
+    showBasement: false,
+    lighting: 'day',
+  },
   floor12: {
     label: 'Sàn tầng 12 (Ô trống)',
     pos: [-48, 64, -36],
