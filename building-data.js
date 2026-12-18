@@ -72,8 +72,8 @@ export const DIMENSIONS = {
     depth: 27.6,
     chamfer: 14.0,                   // Vát góc 45° hướng Đông Nam (đường chéo ~19.8m cho vách răng cưa VK3)
     setbackFloor: 13,                // Tầng bắt đầu thu hẹp góc Tây Bắc & mặt Bắc (+45.5m)
-    upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2)
-    upperMinZ: toWorldZ(30.9) + 2.6, // -9.8  (giật lùi cạnh Bắc 4.0m từ -13.8)
+    upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2: X1->X2)
+    upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 nằm ngay trục Y3 theo A-3.01, A-3.03 & A-2B.11)
   },
   // Ô trống sàn tầng 12 theo Công văn 15/12/2026: X1-X3 (17.2m) x Y2-Y3 (12.0m) = 206.4 m2
   floor12Void: {

@@ -914,8 +914,8 @@ const DIMENSIONS = {
     depth: 27.6,
     chamfer: 14.0,                   // Vát góc 45° hướng Đông Nam (đường chéo ~19.8m cho vách răng cưa VK3)
     setbackFloor: 13,                // Tầng bắt đầu thu hẹp góc Tây Bắc & mặt Bắc (+45.5m)
-    upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2)
-    upperMinZ: toWorldZ(30.9) + 2.6, // -9.8  (giật lùi cạnh Bắc 4.0m từ -13.8)
+    upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2: X1->X2)
+    upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 nằm ngay trục Y3 theo A-3.01, A-3.03 & A-2B.11)
   },
   // Ô trống sàn tầng 12 theo Công văn 15/12/2026: X1-X3 (17.2m) x Y2-Y3 (12.0m) = 206.4 m2
   floor12Void: {
@@ -2648,8 +2648,9 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
     eFinCount++;
   }
 
-  // --- C. REAR FACADE (Y3, North -Z) & WEST FACADE (X1/X2, -X) ---
-  function addNorthSegment(xStart, xEnd, zPos) {
+  // --- C. REAR FACADE (Y3, North -Z theo chính xác A-3.02 trục X8-X1) & WEST FACADE (X1/X2, -X) ---
+  function addNorthGlassSegment(xStart, xEnd, zPos) {
+    if (xEnd - xStart < 0.3) return;
     const segLen = xEnd - xStart;
     const segCx = (xStart + xEnd) / 2;
     const g = new THREE.Mesh(new THREE.BoxGeometry(segLen, glassH, 0.12), materials.glassDay);
@@ -2664,8 +2665,42 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
     }
   }
 
-  // Mặt Bắc (-Z) phẳng: T2-T12 tại z = -13.8, T13-T22 giật lùi 4.0m vào z = -9.8
-  addNorthSegment(activeMinX, T.maxX, activeMinZ);
+  // Mặt Bắc (-Z) theo A-3.02:
+  // - Cánh Tây (activeMinX -> X3) & Cánh Đông (X6 -> T.maxX): Vách kính hộp Low-E + lam nhôm đứng
+  // - Khoang lõi thang (X3 -> X4): Mảng tường sơn ngoại thất đặc (6) có chỉ phân tầng
+  // - Khoang WC3 & Ban công kỹ thuật (X4 -> X6): Tường đặc xen kẽ ô cửa sổ/ban công lan can kính (5)
+  const northCoreMinX = toWorldX(25.0); // X3 (-9.6)
+  const northCoreMidX = toWorldX(34.4); // X4 (-0.2)
+  const northCoreMaxX = toWorldX(47.2); // X6 (+12.6)
+
+  addNorthGlassSegment(activeMinX, northCoreMinX, activeMinZ);
+  addNorthGlassSegment(northCoreMaxX, T.maxX, activeMinZ);
+
+  // Mảng tường sơn ngoại thất đặc lưng lõi thang (X3-X4)
+  const solidW = northCoreMidX - northCoreMinX;
+  const solidWall = new THREE.Mesh(new THREE.BoxGeometry(solidW, h - 0.06, 0.24), materials.finStone);
+  solidWall.position.set((northCoreMinX + northCoreMidX) / 2, yMid, activeMinZ + 0.12);
+  const solidBand = new THREE.Mesh(new THREE.BoxGeometry(solidW + 0.04, 0.14, 0.28), materials.spandrel);
+  solidBand.position.set((northCoreMinX + northCoreMidX) / 2, fl.y + 0.07, activeMinZ + 0.1);
+  fGroup.add(solidWall, solidBand);
+
+  // Khoang X4-X6: tường đặc xen 2 dãy cửa sổ / ban công nhỏ có lan can kính cường lực (A-3.02)
+  const bayW = northCoreMaxX - northCoreMidX;
+  const bayWall = new THREE.Mesh(new THREE.BoxGeometry(bayW, h - 0.06, 0.24), materials.finStone);
+  bayWall.position.set((northCoreMidX + northCoreMaxX) / 2, yMid, activeMinZ + 0.12);
+  fGroup.add(bayWall);
+
+  [northCoreMidX + bayW * 0.28, northCoreMidX + bayW * 0.72].forEach((wx) => {
+    const winW = 2.6;
+    const winH = h * 0.56;
+    const winGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.28), materials.glassDay);
+    winGlass.position.set(wx, fl.y + h * 0.54, activeMinZ + 0.1);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.16, 1.05, 0.08), materials.glassRail);
+    rail.position.set(wx, fl.y + 0.65, activeMinZ - 0.08);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.24, 0.12, 0.34), materials.mullionDark);
+    sill.position.set(wx, fl.y + 0.18, activeMinZ + 0.04);
+    fGroup.add(winGlass, rail, sill);
+  });
 
   // Mặt Tây (-X): đặt tại -28.2 (T2-T12) hoặc giật lùi 8.4m vào -19.8 (T13-T22)
   const westCz = (activeMinZ + T.maxZ) / 2;
@@ -2740,25 +2775,34 @@ function buildZigzagCornerFloor(fGroup, yBottom, h, floorIdx) {
 }
 
 function buildRoofAndTum(sGroup, fGroup, fl) {
-  // Roof parapet wall (+84.7m -> +89.2m main roof + 1.3m parapet = +90.5m) on Upper Tower footprint (T13-T22)
-  const parapetH = 1.6;
+  // Mái chính & tường parapet (+84.7m -> +86.0m) + Khối Tầng Tum nằm gọn trên cụm lõi thang X3-X6 (A-3.01..04)
+  const parapetH = 1.4;
   const roofY = fl.y + fl.height; // 89.2m
 
-  // Tum mechanical enclosure cladding
-  const tumShape = createFloorFootprintShape(true, 3.2, false);
-  const tumEnclosure = extrudeHorizontalSlab(tumShape, fl.height, fl.y, materials.spandrel);
-  fGroup.add(tumEnclosure);
-
-  // Roof crown parapet around upper tower perimeter
+  // Tường parapet bao quanh mái T22
   const outerParapet = extrudeHorizontalSlab(createFloorFootprintShape(true, 0, false), parapetH, fl.y, materials.finStone);
   fGroup.add(outerParapet);
 
-  // Sawtooth glass crown extending slightly above parapet (+84.7 -> +90.8m) matching Phối Cảnh.jpg
-  buildZigzagCornerFloor(fGroup, fl.y, fl.height + 1.4, 26);
+  // Khối Tầng Tum kỹ thuật thang máy nằm gọn phía trên lõi thang X3-X6 x Y2-Y3 (theo A-3.01..04)
+  const tumMinX = toWorldX(25.0); // X3
+  const tumMaxX = toWorldX(47.2); // X6
+  const tumMinZ = toWorldZ(30.9); // Y3
+  const tumMaxZ = toWorldZ(18.9); // Y2
+  const tumW = tumMaxX - tumMinX;
+  const tumD = tumMaxZ - tumMinZ;
+  const tumCx = (tumMinX + tumMaxX) / 2;
+  const tumCz = (tumMinZ + tumMaxZ) / 2;
 
-  // Roof slab on top of Tum (+89.2m)
-  const topSlab = extrudeHorizontalSlab(tumShape, 0.35, roofY, materials.concreteSlab);
-  sGroup.add(topSlab);
+  const tumBox = new THREE.Mesh(new THREE.BoxGeometry(tumW, fl.height, tumD), materials.finStone);
+  tumBox.position.set(tumCx, fl.y + fl.height / 2, tumCz);
+  tumBox.castShadow = true;
+  tumBox.receiveShadow = true;
+  const tumCap = new THREE.Mesh(new THREE.BoxGeometry(tumW + 0.5, 0.45, tumD + 0.5), materials.spandrel);
+  tumCap.position.set(tumCx, roofY + 0.22, tumCz);
+  fGroup.add(tumBox, tumCap);
+
+  // Sawtooth glass crown ở góc vát Đông Nam
+  buildZigzagCornerFloor(fGroup, fl.y, parapetH + 0.4, 26);
 }
 
 // ============================================================================
@@ -3578,6 +3622,13 @@ function setupUIEvents() {
   openFab.addEventListener('click', () => {
     panel.classList.remove('collapsed');
     openFab.classList.remove('visible');
+  });
+  // Chạm / nhấn vào vùng màn hình 3D -> tự động tắt gọn bảng điều khiển
+  renderer.domElement.addEventListener('pointerdown', () => {
+    if (!panel.classList.contains('collapsed')) {
+      panel.classList.add('collapsed');
+      openFab.classList.add('visible');
+    }
   });
 
   // Reset view
