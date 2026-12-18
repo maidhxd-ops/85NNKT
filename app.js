@@ -11,7 +11,7 @@ import {
   CAMERA_PRESETS,
   PROJECT_INFO,
   BASEMENT_SYSTEMS,
-} from './building-data.js?v=9';
+} from './building-data.js?v=10';
 
 // ============================================================================
 // 1. SCENE, CAMERA, RENDERER & CONTROLS
@@ -183,6 +183,24 @@ const materials = {
     color: 0xcbd5e1,
     roughness: 0.85,
     metalness: 0.05,
+  }),
+
+  // Detailed Staircase materials (bậc bê tông hoàn thiện, mũi bậc chống trượt, tay vịn thép, cửa EI60 & đèn EXIT)
+  stairStep: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72, metalness: 0.06 }),
+  stairNosing: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.25 }),
+  stairRail: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.75 }),
+  stairWallGlass: new THREE.MeshPhysicalMaterial({
+    color: 0x94a3b8,
+    transparent: true,
+    opacity: 0.16,
+    roughness: 0.4,
+    side: THREE.DoubleSide,
+  }),
+  fireDoorEI60: new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.5 }),
+  exitSignGreen: new THREE.MeshStandardMaterial({
+    color: 0x22c55e,
+    emissive: 0x16a34a,
+    emissiveIntensity: 1.5,
   }),
 
   // Ramp & Street Infrastructure materials
@@ -588,6 +606,137 @@ function createBasementLabel(text, accentHex = '#38bdf8') {
   return sprite;
 }
 
+// Dựng chi tiết cầu thang bộ 3D chân thực (từng bậc thang 280mm + nẹp mũi bậc + cốn thang + chiếu nghỉ + lan can tay vịn + cửa EI60 + đèn EXIT)
+// Chuẩn theo A-5.13 (TH1), A-5.16 (TH2), A-5.19 (TH3), A-5.20 (TH4)
+function buildDetailedStaircase(targetGroup, st, baseY, floorH, showLabel = false) {
+  const x1 = toWorldX(st.gx1), x2 = toWorldX(st.gx2);
+  const z1 = toWorldZ(st.gy2), z2 = toWorldZ(st.gy1); // z1 = Bắc (-Z), z2 = Nam (+Z)
+  const wWorld = Math.abs(x2 - x1);
+  const dWorld = Math.abs(z2 - z1);
+  const cx = (x1 + x2) / 2;
+  const cz = (z1 + z2) / 2;
+
+  const stGroup = new THREE.Group();
+  stGroup.position.set(cx, baseY, cz);
+  // Hệ tọa độ cục bộ: trục +Z chạy theo chiều dài vế thang, trục +X chạy theo chiều ngang 2 vế thang
+  const isEW = st.axis === 'EW';
+  if (isEW) stGroup.rotation.y = Math.PI / 2;
+  const boxW = isEW ? dWorld : wWorld;
+  const boxL = isEW ? wWorld : dWorld;
+
+  const wallT = 0.2;
+  const innerW = boxW - wallT * 2;
+  const innerL = boxL - wallT * 2;
+  const gap = st.wellGap; // 0.20m khe giữa 2 vế
+  const fw = Math.min(st.flightWidth, (innerW - gap) / 2);
+  const landingD = Math.max(1.25, Math.min(1.55, innerL * 0.24));
+  const runL = Math.max(2.2, innerL - landingD * 2);
+
+  // Số bậc mỗi vế (tỉ lệ chính xác theo chiều cao tầng: Hầm 3.2m = 10 bậc/vế, Tầng 3.7m = 11 bậc/vế, Tầng 4.8–5.0m = 14 bậc/vế)
+  const stepsPerFlight = Math.max(8, Math.round(floorH / 2 / 0.165));
+  const stepH = (floorH / 2) / stepsPerFlight;
+  const stepD = runL / stepsPerFlight;
+  const railH = 0.92;
+
+  // 1. Khung tường buồng thang ngăn cháy bán trong suốt + viền cạnh để dễ quan sát các bậc bên trong
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(boxW, floorH, boxL), materials.stairWallGlass);
+  shell.position.y = floorH / 2;
+  const shellEdge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(boxW, floorH, boxL)),
+    new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.45 })
+  );
+  shellEdge.position.y = floorH / 2;
+  stGroup.add(shell, shellEdge);
+
+  // 2. Chiếu nghỉ giữa tầng (phía đầu -Z cục bộ, cao floorH / 2) & chiếu tới đầu tầng (+Z cục bộ, cao 0)
+  const midLanding = new THREE.Mesh(new THREE.BoxGeometry(innerW, 0.2, landingD), materials.stairStep);
+  midLanding.position.set(0, floorH / 2 - 0.1, -innerL / 2 + landingD / 2);
+  const botLanding = new THREE.Mesh(new THREE.BoxGeometry(innerW, 0.16, landingD), materials.stairStep);
+  botLanding.position.set(0, 0.08, innerL / 2 - landingD / 2);
+  stGroup.add(midLanding, botLanding);
+
+  // 3. Hàm dựng 1 vế thang có đầy đủ từng bậc (mặt bậc + cổ bậc + nẹp mũi bậc), cốn thang & lan can tay vịn
+  const stepGeo = new THREE.BoxGeometry(fw, stepH + 0.04, stepD + 0.02);
+  const noseGeo = new THREE.BoxGeometry(fw, 0.022, 0.045);
+  const balusterGeo = new THREE.CylinderGeometry(0.018, 0.018, railH, 6);
+
+  function addFlight(laneSignX, yStart, zStart, zEnd) {
+    const laneX = laneSignX * (gap / 2 + fw / 2);
+    const dz = zEnd - zStart;
+    const stepDz = dz / stepsPerFlight;
+
+    // Cốn thang / bản dốc bê tông đỡ bên dưới vế thang
+    const slopeLen = Math.hypot(Math.abs(dz), floorH / 2);
+    const slopeAng = Math.atan2(floorH / 2, Math.abs(dz)) * (dz < 0 ? 1 : -1);
+    const waist = new THREE.Mesh(new THREE.BoxGeometry(fw, 0.16, slopeLen), materials.concreteSlab);
+    waist.position.set(laneX, yStart + floorH / 4 - 0.12, (zStart + zEnd) / 2);
+    waist.rotation.x = slopeAng;
+    stGroup.add(waist);
+
+    // Từng bậc thang + nẹp mũi bậc chống trượt
+    for (let i = 0; i < stepsPerFlight; i++) {
+      const sy = yStart + (i + 0.5) * stepH;
+      const sz = zStart + (i + 0.5) * stepDz;
+      const tread = new THREE.Mesh(stepGeo, materials.stairStep);
+      tread.position.set(laneX, sy, sz);
+      stGroup.add(tread);
+
+      const nosing = new THREE.Mesh(noseGeo, materials.stairNosing);
+      nosing.position.set(laneX, yStart + (i + 1) * stepH + 0.01, sz - Math.sign(dz) * (stepD * 0.45));
+      stGroup.add(nosing);
+
+      // Trụ đứng lan can thép đặt cách mỗi 2 bậc dọc mép khe thang giữa
+      if (i % 2 === 0 || i === stepsPerFlight - 1) {
+        const post = new THREE.Mesh(balusterGeo, materials.stairRail);
+        post.position.set(laneSignX * (gap / 2 + 0.06), yStart + (i + 1) * stepH + railH / 2, sz);
+        stGroup.add(post);
+      }
+    }
+
+    // Tay vịn thép ống nghiêng liền mạch dọc mép khe thang + thanh giữa an toàn
+    const railX = laneSignX * (gap / 2 + 0.06);
+    const handrail = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, slopeLen + 0.15, 8), materials.stairRail);
+    handrail.position.set(railX, yStart + floorH / 4 + railH, (zStart + zEnd) / 2);
+    handrail.rotation.x = Math.PI / 2 + slopeAng;
+    const midRail = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, slopeLen, 6), materials.stairRail);
+    midRail.position.set(railX, yStart + floorH / 4 + railH * 0.52, (zStart + zEnd) / 2);
+    midRail.rotation.x = Math.PI / 2 + slopeAng;
+    stGroup.add(handrail, midRail);
+  }
+
+  const zBot = innerL / 2 - landingD;
+  const zMid = -innerL / 2 + landingD;
+  // Vế 1: đi lên từ chiếu tới (+Z, y=0) về chiếu nghỉ (-Z, y=floorH/2)
+  addFlight(-1, 0, zBot, zMid);
+  // Vế 2: quay 180° đi tiếp từ chiếu nghỉ (-Z, y=floorH/2) lên sàn tầng trên (+Z, y=floorH)
+  addFlight(1, floorH / 2, zMid, zBot);
+
+  // Tay vịn ngang nối 2 vế tại chiếu nghỉ giữa tầng
+  const turnRail = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, gap + 0.24, 8), materials.stairRail);
+  turnRail.rotation.z = Math.PI / 2;
+  turnRail.position.set(0, floorH / 2 + railH, zMid - 0.06);
+  stGroup.add(turnRail);
+
+  // 4. Cửa thoát hiểm chống cháy EI60 + ô kính quan sát + đèn EXIT xanh lục ở lối vào chiếu tới
+  const doorH = Math.min(2.15, floorH - 0.45);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, doorH, 0.1), materials.fireDoorEI60);
+  door.position.set(0, doorH / 2, boxL / 2 - 0.04);
+  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.65, 0.12), materials.glassDay);
+  doorGlass.position.set(0.22, doorH * 0.62, boxL / 2 - 0.04);
+  const exitSign = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.08), materials.exitSignGreen);
+  exitSign.position.set(0, doorH + 0.18, boxL / 2 + 0.04);
+  stGroup.add(door, doorGlass, exitSign);
+
+  if (showLabel) {
+    const lbl = createBasementLabel(st.label, '#e2e8f0');
+    lbl.scale.set(6.8, 1.3, 1);
+    lbl.position.set(0, floorH + 0.7, 0);
+    stGroup.add(lbl);
+  }
+
+  targetGroup.add(stGroup);
+}
+
 // Dựng chi tiết Hệ bể kết cấu (PCCC, Nước thô, Nước tinh, XLNT), Phòng kỹ thuật (Trạm biến áp, Máy phát, Bơm) & Lõi thang máy hầm
 function buildBasementCoreAndTechnical(fl, fGroup) {
   const S = BASEMENT_SYSTEMS;
@@ -882,39 +1031,9 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     fGroup.add(cltLbl);
   }
 
-  // Các buồng thang bộ thoát hiểm TH2, TH3, TH4 (vách bê tông + 2 vế bậc thang 3D)
-  [S.cores.stairTH2, S.cores.stairTH3, S.cores.stairTH4].forEach((st) => {
-    const x1 = toWorldX(st.gx1), x2 = toWorldX(st.gx2);
-    const z1 = toWorldZ(st.gy2), z2 = toWorldZ(st.gy1);
-    const w = Math.abs(x2 - x1);
-    const d = Math.abs(z2 - z1);
-    const cx = (x1 + x2) / 2;
-    const cz = (z1 + z2) / 2;
-    const h = fl.height;
-
-    const wallT = 0.22;
-    const stMat = glassRoomMat(0x94a3b8);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stMat);
-    box.position.set(cx, fl.y + h / 2, cz);
-    const edge = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)),
-      new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.7 })
-    );
-    edge.position.set(cx, fl.y + h / 2, cz);
-
-    // 2 vế bản thang nghiêng + chiếu nghỉ giữa tầng
-    const landing = new THREE.Mesh(new THREE.BoxGeometry(w - wallT * 2, 0.18, d * 0.28), concreteWallMat);
-    landing.position.set(cx, fl.y + h / 2, z1 + d * 0.18);
-    const flightLen = Math.hypot(d * 0.62, h / 2);
-    const flightAng = Math.atan2(h / 2, d * 0.62);
-    const f1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.18, flightLen), concreteWallMat);
-    f1.position.set(cx - w * 0.22, fl.y + h * 0.25, cz + d * 0.1);
-    f1.rotation.x = -flightAng;
-    const f2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.18, flightLen), concreteWallMat);
-    f2.position.set(cx + w * 0.22, fl.y + h * 0.75, cz + d * 0.1);
-    f2.rotation.x = flightAng;
-
-    fGroup.add(box, edge, landing, f1, f2);
+  // 4 buồng thang bộ thoát hiểm TH1, TH2, TH3, TH4 dựng chi tiết từng bậc, chiếu nghỉ, lan can & cửa EI60 (A-5.13..A-5.20)
+  S.staircases.forEach((st) => {
+    buildDetailedStaircase(fGroup, st, fl.y, fl.height, fl.id === 'B1');
   });
 
   // 4. TƯỜNG XÂY NGĂN CHÁY 2 BÊN ĐƯỜNG DỐC DD1 (TRỤC X2 & X3, Y2-Y3) & PHÒNG PHỤ TRỢ HẦM (A-2B.01..04)
@@ -1234,9 +1353,14 @@ function buildTowerAndFacades() {
       buildFloor12Details(sGroup);
     }
 
-    // 4b. Hệ tường xây ngăn chia chức năng từng tầng nổi (A-2B.05..A-2B.12)
+    // 4b. Hệ tường xây ngăn chia chức năng từng tầng nổi (A-2B.05..A-2B.12) & Cầu thang bộ chi tiết TH1, TH2 (A-5.13, A-5.16)
     if (!isTum) {
       buildFloorMasonryWalls(sGroup, fl);
+      BASEMENT_SYSTEMS.staircases.forEach((st) => {
+        if (st.floors === 'ALL_TO_TUM') {
+          buildDetailedStaircase(sGroup, st, fl.y + 0.28, fl.height, false);
+        }
+      });
     }
 
     // 5. Interior illuminated ceiling/room bands (for realistic night depth)

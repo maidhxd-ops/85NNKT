@@ -209,6 +209,50 @@ export const BASEMENT_SYSTEMS = {
     stairTH4: { label: 'THANG BỘ TH4', gx1: 62.2, gx2: 66.8, gy1: 31.0, gy2: 37.6 },
     serviceLift: { label: 'TM HÀNG PB', gx1: 56.6, gx2: 60.8, gy1: 24.8, gy2: 28.8 },
   },
+
+  // Thông số chi tiết 4 cầu thang bộ từ A-5.13 (TH1), A-5.16 (TH2), A-5.19 (TH3), A-5.20 (TH4)
+  staircases: [
+    {
+      id: 'TH1',
+      label: 'THANG BỘ TH1',
+      axis: 'NS', // 2 vế chạy song song theo phương Bắc-Nam
+      gx1: 25.0, gx2: 28.5, gy1: 19.1, gy2: 25.4,
+      flightWidth: 1.45,
+      wellGap: 0.20,
+      treadDepth: 0.28,
+      floors: 'ALL_TO_TUM', // Hầm B4 -> Tầng Tum
+    },
+    {
+      id: 'TH2',
+      label: 'THANG BỘ TH2',
+      axis: 'EW', // 2 vế chạy song song theo phương Đông-Tây
+      gx1: 37.6, gx2: 44.0, gy1: 19.3, gy2: 22.8,
+      flightWidth: 1.425,
+      wellGap: 0.20,
+      treadDepth: 0.28,
+      floors: 'ALL_TO_TUM', // Hầm B4 -> Tầng Tum
+    },
+    {
+      id: 'TH3',
+      label: 'THANG BỘ TH3',
+      axis: 'NS', // 2 vế chạy Bắc-Nam sát trục X1
+      gx1: 7.9, gx2: 11.05, gy1: 19.5, gy2: 26.8,
+      flightWidth: 1.275,
+      wellGap: 0.20,
+      treadDepth: 0.28,
+      floors: 'BASEMENT_TO_T1', // Hầm B4 -> Tầng 1
+    },
+    {
+      id: 'TH4',
+      label: 'THANG BỘ TH4',
+      axis: 'NS', // 2 vế chạy Bắc-Nam sát trục X9 (góc Đông Bắc)
+      gx1: 63.5, gx2: 66.95, gy1: 31.1, gy2: 38.8,
+      flightWidth: 1.275,
+      wellGap: 0.20,
+      treadDepth: 0.28,
+      floors: 'BASEMENT_TO_T1', // Hầm B4 -> Tầng 1
+    },
+  ],
 };
 
 // Danh sách toàn bộ các tầng (B4 -> Mái) với cao độ thực tế
