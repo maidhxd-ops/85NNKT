@@ -1344,6 +1344,18 @@ const materials = {
     emissiveIntensity: 0.0,
     roughness: 0.2,
   }),
+  // Wall material (tường gạch xây trát vữa 110-220mm nổi bật tách biệt với cột bê tông)
+  masonryWall: new THREE.MeshStandardMaterial({
+    color: 0xe2dfd7,
+    roughness: 0.88,
+    metalness: 0.02,
+  }),
+  masonryWallBasement: new THREE.MeshStandardMaterial({
+    color: 0xcbd5e1,
+    roughness: 0.85,
+    metalness: 0.05,
+  }),
+
   // Ramp & Street Infrastructure materials
   rampAsphalt: new THREE.MeshStandardMaterial({ color: 0x26303e, roughness: 0.9, metalness: 0.05 }),
   rampCanopyGlass: new THREE.MeshPhysicalMaterial({
@@ -1826,7 +1838,55 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     }
   });
 
-  // 2. CÁC PHÒNG CHỨC NĂNG TRẠM BIẾN ÁP, MÁY PHÁT, HẠ THẾ, TRUNG THẾ, BƠM & QUẠT
+  // Tiện ích dựng tường xây kiến trúc giữa 2 điểm lưới (gx1,gy1) -> (gx2,gy2) dày t (m), cao h (m)
+  function addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx2, gy2, t = 0.22, mat = materials.masonryWall) {
+    const x1 = toWorldX(gx1), z1 = toWorldZ(gy1);
+    const x2 = toWorldX(gx2), z2 = toWorldZ(gy2);
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.1) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat);
+    mesh.position.set((x1 + x2) / 2, baseY + h / 2, (z1 + z2) / 2);
+    mesh.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    targetGroup.add(mesh);
+  }
+
+  // Dựng hộp phòng tường xây (có chừa lỗ cửa ra vào ở 1 cạnh để nhìn rõ thiết bị bên trong)
+  function addMasonryRoomEnclosure(targetGroup, baseY, h, gx1, gx2, gy1, gy2, doorSide = 'S', t = 0.22, mat = materials.masonryWallBasement) {
+    const midX = (gx1 + gx2) / 2;
+    const midY = (gy1 + gy2) / 2;
+    const doorW = Math.min(2.0, (gx2 - gx1) * 0.32);
+    // Cạnh Bắc (gy2)
+    if (doorSide === 'N') {
+      addMasonryWall(targetGroup, baseY, h, gx1, gy2, midX - doorW / 2, gy2, t, mat);
+      addMasonryWall(targetGroup, baseY, h, midX + doorW / 2, gy2, gx2, gy2, t, mat);
+    } else {
+      addMasonryWall(targetGroup, baseY, h, gx1, gy2, gx2, gy2, t, mat);
+    }
+    // Cạnh Nam (gy1)
+    if (doorSide === 'S') {
+      addMasonryWall(targetGroup, baseY, h, gx1, gy1, midX - doorW / 2, gy1, t, mat);
+      addMasonryWall(targetGroup, baseY, h, midX + doorW / 2, gy1, gx2, gy1, t, mat);
+    } else {
+      addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx2, gy1, t, mat);
+    }
+    // Cạnh Tây (gx1) & Đông (gx2)
+    if (doorSide === 'W') {
+      addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx1, midY - 0.9, t, mat);
+      addMasonryWall(targetGroup, baseY, h, gx1, midY + 0.9, gx1, gy2, t, mat);
+    } else {
+      addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx1, gy2, t, mat);
+    }
+    if (doorSide === 'E') {
+      addMasonryWall(targetGroup, baseY, h, gx2, gy1, gx2, midY - 0.9, t, mat);
+      addMasonryWall(targetGroup, baseY, h, gx2, midY + 0.9, gx2, gy2, t, mat);
+    } else {
+      addMasonryWall(targetGroup, baseY, h, gx2, gy1, gx2, gy2, t, mat);
+    }
+  }
+
+  // 2. CÁC PHÒNG CHỨC NĂNG TRẠM BIẾN ÁP, MÁY PHÁT, HẠ THẾ, TRUNG THẾ, BƠM & QUẠT (KÈM TƯỜNG XÂY NGĂN CHÁY 220MM)
   const metalDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 });
   const copperMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.35, metalness: 0.8 });
   const genYellow = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.35 });
@@ -1846,15 +1906,18 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     const cz = (z1 + z2) / 2;
     const h = Math.min(rm.h, fl.height - 0.15);
 
-    // Khung tường bao bán trong suốt + nền sàn phòng kỹ thuật
-    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassRoomMat(rm.color));
-    box.position.set(cx, fl.y + h / 2, cz);
+    // Tường xây gạch ngăn cháy dày 220mm bao quanh phòng kỹ thuật (cao 72% chiều cao tầng để nhìn rõ thiết bị bên trong khi cắt tầng)
+    const wallH = Math.min(h * 0.72, 2.8);
+    const doorSide = rm.gy1 > 30 ? 'S' : rm.gy2 < 10 ? 'N' : 'W';
+    addMasonryRoomEnclosure(fGroup, fl.y, wallH, rm.gx1, rm.gx2, rm.gy1, rm.gy2, doorSide, 0.22, materials.masonryWallBasement);
+
+    // Khung nhận diện màu mảnh trên đỉnh phòng kỹ thuật
     const edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)),
-      new THREE.LineBasicMaterial({ color: rm.color, transparent: true, opacity: 0.85 })
+      new THREE.LineBasicMaterial({ color: rm.color, transparent: true, opacity: 0.75 })
     );
     edges.position.set(cx, fl.y + h / 2, cz);
-    fGroup.add(box, edges);
+    fGroup.add(edges);
 
     // Thiết bị 3D đặc trưng bên trong từng phòng chức năng
     if (rm.type === 'transformer') {
@@ -2024,6 +2087,16 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
 
     fGroup.add(box, edge, landing, f1, f2);
   });
+
+  // 4. TƯỜNG XÂY NGĂN CHÁY 2 BÊN ĐƯỜNG DỐC DD1 (TRỤC X2 & X3, Y2-Y3) & PHÒNG PHỤ TRỢ HẦM (A-2B.01..04)
+  const rampWallH = Math.min(fl.height - 0.3, 3.0);
+  addMasonryWall(fGroup, fl.y, rampWallH, 16.4, 18.9, 16.4, 30.9, 0.22, materials.masonryWallBasement); // Vách Tây đường dốc DD1
+  addMasonryWall(fGroup, fl.y, rampWallH, 24.9, 18.9, 24.9, 30.9, 0.22, materials.masonryWallBasement); // Vách Đông đường dốc DD1
+  if (fl.id === 'B1') {
+    // Cụm WC1 phía Đông lõi thang (A-2B.04: X5-X6, Y2.5-Y3) & Phòng Kích sóng / Phòng Đệm góc Tây Nam (X1-X2, Y0-Y1)
+    addMasonryRoomEnclosure(fGroup, fl.y, 2.8, 38.2, 46.8, 25.4, 30.6, 'S', 0.2, materials.masonryWallBasement);
+    addMasonryRoomEnclosure(fGroup, fl.y, 2.8, 8.2, 16.0, 1.0, 5.8, 'N', 0.2, materials.masonryWallBasement);
+  }
 }
 
     // Dựng chi tiết hệ bể (PCCC, Nước thô, Nước tinh, XLNT), trạm biến áp, máy phát, bơm & lõi thang máy hầm
@@ -2146,6 +2219,90 @@ function buildTowerAndFacades() {
   const towerGridX = GRID_X.slice(1, 9);
   const towerGridY = GRID_Y.slice(1, 4);
 
+  // Tiện ích dựng tường xây kiến trúc các tầng nổi theo chính xác A-2B.05..A-2B.12
+  function addUpperWall(grp, baseY, h, gx1, gy1, gx2, gy2, t = 0.2) {
+    const x1 = toWorldX(gx1), z1 = toWorldZ(gy1);
+    const x2 = toWorldX(gx2), z2 = toWorldZ(gy2);
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    if (len < 0.1) return;
+    const wMesh = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), materials.masonryWall);
+    wMesh.position.set((x1 + x2) / 2, baseY + h / 2, (z1 + z2) / 2);
+    wMesh.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    wMesh.castShadow = true;
+    wMesh.receiveShadow = true;
+    grp.add(wMesh);
+  }
+
+  function addUpperRoom(grp, baseY, h, gx1, gx2, gy1, gy2, doorSide = 'S', t = 0.18) {
+    const mx = (gx1 + gx2) / 2, my = (gy1 + gy2) / 2;
+    if (doorSide === 'N') {
+      addUpperWall(grp, baseY, h, gx1, gy2, mx - 0.7, gy2, t);
+      addUpperWall(grp, baseY, h, mx + 0.7, gy2, gx2, gy2, t);
+    } else addUpperWall(grp, baseY, h, gx1, gy2, gx2, gy2, t);
+    if (doorSide === 'S') {
+      addUpperWall(grp, baseY, h, gx1, gy1, mx - 0.7, gy1, t);
+      addUpperWall(grp, baseY, h, mx + 0.7, gy1, gx2, gy1, t);
+    } else addUpperWall(grp, baseY, h, gx1, gy1, gx2, gy1, t);
+    if (doorSide === 'W') {
+      addUpperWall(grp, baseY, h, gx1, gy1, gx1, my - 0.6, t);
+      addUpperWall(grp, baseY, h, gx1, my + 0.6, gx1, gy2, t);
+    } else addUpperWall(grp, baseY, h, gx1, gy1, gx1, gy2, t);
+    if (doorSide === 'E') {
+      addUpperWall(grp, baseY, h, gx2, gy1, gx2, my - 0.6, t);
+      addUpperWall(grp, baseY, h, gx2, my + 0.6, gx2, gy2, t);
+    } else addUpperWall(grp, baseY, h, gx2, gy1, gx2, gy2, t);
+  }
+
+  function buildFloorMasonryWalls(sGroup, fl) {
+    const wh = Math.max(2.4, fl.height - 0.35);
+    const by = fl.y + 0.28;
+
+    if (fl.id === 'T1') {
+      // A-2B.05 Tầng 1: Phòng Rác SH (13.7m²), Rác NH (15.0m²), P. Trực PCCC (7.9m²), WC2, PT CCBĐ & vách ngăn khu TMDV 1-2 / Sảnh
+      addUpperRoom(sGroup, by, wh, 11.2, 16.0, 26.2, 30.8, 'W', 0.22); // P. Rác SH
+      addUpperRoom(sGroup, by, wh, 8.2, 11.2, 20.4, 26.2, 'W', 0.22);  // P. Rác NH
+      addUpperRoom(sGroup, by, wh, 25.0, 28.8, 27.6, 30.8, 'E', 0.22); // P. Trực PCCC
+      addUpperRoom(sGroup, by, wh, 43.0, 49.5, 22.8, 29.8, 'S', 0.20); // Cụm WC2 + PT CCBĐ
+      addUpperWall(sGroup, by, wh, 25.0, 6.4, 25.0, 18.8, 0.20);       // Ngăn TMDV 1 & Sảnh chính
+      addUpperWall(sGroup, by, wh, 42.8, 6.4, 42.8, 18.8, 0.20);       // Ngăn Sảnh chính & TMDV 2
+    } else if (fl.id === 'T21' || fl.id === 'T22') {
+      // A-2B.12 Khối Khách sạn (T21-T22): 20 phòng khách sạn KS1-KS20 quanh hành lang chữ U & lõi thang
+      // Hành lang Nam dọc trục Y2 (gy = 16.4..18.9)
+      addUpperWall(sGroup, by, wh, 16.6, 16.4, 52.0, 16.4, 0.18);
+      // 9 phòng dãy Nam (KS4 - KS12): từ X2 (16.4) đến X7 (51.4), sâu từ Y1 (6.1) tới hành lang (16.4)
+      const southRooms = 9;
+      const sSpan = (51.4 - 16.4) / southRooms;
+      for (let i = 1; i < southRooms; i++) {
+        const rx = 16.4 + i * sSpan;
+        addUpperWall(sGroup, by, wh, rx, 6.5, rx, 16.4, 0.18);
+        // Hộp tường WC khép kín trong từng phòng sát hành lang
+        addUpperWall(sGroup, by, wh, rx - sSpan * 0.48, 13.6, rx, 13.6, 0.14);
+        addUpperWall(sGroup, by, wh, rx - sSpan * 0.48, 13.6, rx - sSpan * 0.48, 16.4, 0.14);
+      }
+      // 3 phòng dãy Tây (KS1 - KS3): từ X2 (16.4) đến hành lang Tây lõi (22.6), Y2..Y3 (18.9..30.0)
+      addUpperWall(sGroup, by, wh, 22.6, 18.9, 22.6, 29.8, 0.18);
+      addUpperWall(sGroup, by, wh, 16.4, 22.6, 22.6, 22.6, 0.18);
+      addUpperWall(sGroup, by, wh, 16.4, 26.2, 22.6, 26.2, 0.18);
+      // 4 phòng dãy Đông (KS14 - KS17): X7-X8 (52.0..61.0), Y2..Y3
+      addUpperWall(sGroup, by, wh, 52.0, 18.9, 52.0, 29.8, 0.18);
+      addUpperWall(sGroup, by, wh, 52.0, 22.5, 61.0, 22.5, 0.18);
+      addUpperWall(sGroup, by, wh, 52.0, 26.2, 61.0, 26.2, 0.18);
+      // 3 phòng phía Bắc lõi (KS18 - KS20): X5-X7 (38.0..50.0), Y2.5..Y3
+      addUpperWall(sGroup, by, wh, 38.0, 25.0, 50.0, 25.0, 0.18);
+      addUpperWall(sGroup, by, wh, 42.2, 25.0, 42.2, 29.8, 0.18);
+      addUpperWall(sGroup, by, wh, 46.2, 25.0, 46.2, 29.8, 0.18);
+    } else if (fl.id !== 'TUM') {
+      // A-2B.06, A-2B.09, A-2B.11 Các tầng Văn phòng (T2-T20): tường xây khu WC3 (Nam/Nữ), Kho, Server & buồng TH2/Kỹ thuật
+      addUpperRoom(sGroup, by, wh, 38.0, 46.5, 24.8, 30.2, 'S', 0.20); // Cụm WC3 Nam/Nữ + P. Server
+      addUpperWall(sGroup, by, wh, 41.8, 24.8, 41.8, 30.2, 0.15);      // Vách ngăn WC Nam / Nữ
+      addUpperWall(sGroup, by, wh, 44.6, 24.8, 44.6, 30.2, 0.15);      // Vách ngăn Phòng Server
+      addUpperRoom(sGroup, by, wh, 38.0, 43.8, 19.4, 24.6, 'E', 0.22); // Buồng thang bộ TH2 & hộp kỹ thuật CTĐ+ĐN
+      // Tường bao cụm sảnh thang máy trung tâm (PCCC + P1..P9)
+      addUpperWall(sGroup, by, wh, 25.4, 19.4, 25.4, 29.8, 0.22);
+      addUpperWall(sGroup, by, wh, 37.6, 19.4, 37.6, 29.8, 0.22);
+    }
+  }
+
   FLOORS.forEach((fl, idx) => {
     if (fl.zone === 'basement') return;
 
@@ -2246,6 +2403,11 @@ function buildTowerAndFacades() {
     // 4. Special Floor 12 Void Details (Reinforced Perimeter Beams + Glass Balustrade)
     if (isT12) {
       buildFloor12Details(sGroup);
+    }
+
+    // 4b. Hệ tường xây ngăn chia chức năng từng tầng nổi (A-2B.05..A-2B.12)
+    if (!isTum) {
+      buildFloorMasonryWalls(sGroup, fl);
     }
 
     // 5. Interior illuminated ceiling/room bands (for realistic night depth)
@@ -3294,10 +3456,21 @@ function applyFloorSlice(maxCount) {
   const ledsChecked = document.getElementById('toggle-leds').checked;
   ledMasterGroup.visible = ledsChecked && clamped === FLOORS.length;
 
-  // Tự động mở nắp mặt đất khi cắt đến các tầng hầm (B4..B1) để thể hiện rõ 3D đúng tầng hầm đang xem
-  if (clamped <= 4) {
+  // Khi cắt ở bất kỳ tầng hầm nào (B4..B1): tự động mở nắp hầm & ẩn cây xanh, đường phố, hạ tầng và mái Canopy cho cực dễ nhìn!
+  const inBasementSlice = clamped <= 4;
+  if (inBasementSlice) {
     setBasementCutaway(true);
+  } else {
+    syncEnvironmentForBasementView(document.getElementById('toggle-basement-cutaway').checked, false);
   }
+}
+
+function syncEnvironmentForBasementView(cutawayEnabled, forceHideSite = false) {
+  const hideEnv = forceHideSite || cutawayEnabled;
+  const siteToggle = document.getElementById('toggle-site');
+  const canopyToggle = document.getElementById('toggle-canopy');
+  siteGroup.visible = hideEnv ? false : (siteToggle ? siteToggle.checked : true);
+  canopyGroup.visible = hideEnv ? false : (canopyToggle ? canopyToggle.checked : true);
 }
 
 function setBasementCutaway(enabled) {
@@ -3305,6 +3478,8 @@ function setBasementCutaway(enabled) {
     groundCoverMesh.visible = !enabled;
   }
   document.getElementById('toggle-basement-cutaway').checked = enabled;
+  const sliderVal = parseInt(document.getElementById('floor-slider').value, 10);
+  syncEnvironmentForBasementView(enabled, sliderVal <= 4);
 }
 
 function goToPreset(presetKey) {
