@@ -377,6 +377,22 @@ export const CAMERA_PRESETS = {
     showBasement: false,
     lighting: 'day',
   },
+  coreView: {
+    label: 'Lõi thang & WC',
+    pos: [14, 48, 30],
+    target: [2, 20, -6],
+    sliceIndex: 10, // Cắt ngang tầng văn phòng điển hình (T6) để thấy rõ lõi thang, cầu thang, WC & vách kính
+    showBasement: false,
+    lighting: 'day',
+  },
+  hotelT21: {
+    label: 'Tầng 21 (Khách sạn)',
+    pos: [12, 108, 42],
+    target: [2, 76.5, 0],
+    sliceIndex: 25, // Cắt đúng Tầng 21 để thấy rõ 20 phòng KS + WC từng phòng + lõi thang
+    showBasement: false,
+    lighting: 'day',
+  },
   nightHero: {
     label: 'Chiếu sáng đêm PA2',
     pos: [86, 46, 88],

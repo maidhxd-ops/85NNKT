@@ -48,11 +48,15 @@
     </div>
 
     <div class="panel-body">
-      <!-- Floor Slicer (trên cùng - dùng nhiều nhất) -->
+      <!-- Floor Slicer (trên cùng - có nút - / + lật từng tầng siêu dễ) -->
       <div class="section">
         <div class="section-title">
           <span>Cắt tầng</span>
-          <button id="reset-slice-btn" class="icon-btn" style="padding: 1px 6px; font-size: 10px;">Hiện đủ</button>
+          <div style="display:flex; gap:3px;">
+            <button id="step-down-btn" class="icon-btn" title="Xuống 1 tầng">−</button>
+            <button id="step-up-btn" class="icon-btn" title="Lên 1 tầng">+</button>
+            <button id="reset-slice-btn" class="icon-btn" style="padding: 1px 6px; font-size: 10px;">Đủ</button>
+          </div>
         </div>
         <div class="slider-box">
           <div class="slider-header">
@@ -72,6 +76,8 @@
           <button class="btn-chip" data-preset="rearNW">🧭 Mặt sau</button>
           <button class="btn-chip" data-preset="basement">🕳️ Tầng hầm</button>
           <button class="btn-chip" data-preset="ramp">🚗 Đường dốc</button>
+          <button class="btn-chip" data-preset="coreView">🔍 Lõi & WC</button>
+          <button class="btn-chip" data-preset="hotelT21">🛏️ Tầng 21 KS</button>
           <button class="btn-chip highlight-warm" data-preset="floor12">📐 Sàn T12</button>
           <button class="btn-chip" data-preset="nightHero">✨ Đêm PA2</button>
         </div>
@@ -174,6 +180,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=12"></script>
+  <script type="module" src="app.js?v=13"></script>
 </body>
 </html>
