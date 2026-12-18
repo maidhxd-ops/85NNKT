@@ -127,6 +127,90 @@ export const DIMENSIONS = {
   },
 };
 
+// Hệ bể kết cấu ngầm, phòng kỹ thuật (Trạm biến áp, Máy phát, Bơm) & Lõi thang máy hầm
+// Trích xuất chính xác từ KT (A-2B.01..04) & KC (KC-8.01, KC-8.04, KC-8.07, KC-8.10)
+export const BASEMENT_SYSTEMS = {
+  // Các bể kết cấu BTCT chống thấm (tọa độ theo hệ lưới GX, GY mét)
+  tanks: [
+    {
+      id: 'fire_tank_main',
+      floor: 'B2',
+      label: 'BỂ PCCC 270m³',
+      color: 0xef4444,
+      gx1: 7.8, gx2: 32.6, gy1: 38.9, gy2: 43.1,
+      height: 3.1,
+    },
+    {
+      id: 'fire_tank_ext',
+      floor: 'B2',
+      label: '',
+      color: 0xef4444,
+      gx1: 27.9, gx2: 32.6, gy1: 33.2, gy2: 38.9,
+      height: 3.1,
+    },
+    {
+      id: 'raw_water_tank',
+      floor: 'B2',
+      label: 'BỂ NƯỚC THÔ 350m³',
+      color: 0x0284c7,
+      gx1: 32.6, gx2: 54.6, gy1: 33.2, gy2: 43.1,
+      height: 3.1,
+    },
+    {
+      id: 'clean_water_tank',
+      floor: 'B2',
+      label: 'BỂ NƯỚC TINH 100m³',
+      color: 0x38bdf8,
+      gx1: 59.0, gx2: 67.0, gy1: 33.2, gy2: 42.8,
+      height: 3.1,
+    },
+    {
+      id: 'wwtp_tank',
+      floor: 'B3',
+      label: 'BỂ XLNT 260m³/NG.Đ',
+      color: 0x10b981,
+      gx1: 8.3, gx2: 49.2, gy1: 0.9, gy2: 5.85,
+      height: 3.85, // Đáy từ sàn B3 (-11.4m) xuyên lên cốt -7.45m Hầm 2 (KC-8.10)
+    },
+  ],
+
+  // Các phòng kỹ thuật & Trạm biến áp theo từng tầng hầm (A-2B.01..04)
+  techRooms: [
+    // Tầng Hầm 1 (-5.0m): Trạm biến áp, Máy phát, Hạ thế, Bơm PCCC, Điều khiển
+    { floor: 'B1', label: 'P. BƠM PCCC', type: 'pump', color: 0xf97316, gx1: 8.0, gx2: 24.8, gy1: 38.9, gy2: 43.1, h: 4.5 },
+    { floor: 'B1', label: 'P. MÁY PHÁT (G1-G2)', type: 'generator', color: 0xeab308, gx1: 25.2, gx2: 36.2, gy1: 36.2, gy2: 43.1, h: 4.5 },
+    { floor: 'B1', label: 'BỒN DẦU NGÀY', type: 'oil', color: 0xd97706, gx1: 25.2, gx2: 33.5, gy1: 33.6, gy2: 36.0, h: 3.2 },
+    { floor: 'B1', label: 'P. HẠ THẾ (LV)', type: 'lv', color: 0x6366f1, gx1: 36.8, gx2: 51.4, gy1: 36.2, gy2: 43.1, h: 4.5 },
+    { floor: 'B1', label: 'TRẠM BIẾN ÁP KHÔ', type: 'transformer', color: 0xf59e0b, gx1: 52.0, gx2: 58.6, gy1: 35.8, gy2: 43.1, h: 4.5 },
+    { floor: 'B1', label: 'P. TRUNG THẾ (MV)', type: 'mv', color: 0xa855f7, gx1: 58.8, gx2: 61.5, gy1: 35.8, gy2: 43.1, h: 4.5 },
+    { floor: 'B1', label: 'P. ĐIỀU KHIỂN / SERVER', type: 'server', color: 0x14b8a6, gx1: 11.4, gx2: 16.0, gy1: 18.9, gy2: 30.5, h: 4.2 },
+
+    // Tầng Hầm 2 (-8.2m): Phòng Bơm cấp nước & Phòng KT XLNT
+    { floor: 'B2', label: 'P. BƠM CẤP NƯỚC', type: 'pump', color: 0x0ea5e9, gx1: 54.8, gx2: 58.8, gy1: 33.2, gy2: 43.1, h: 3.0 },
+    { floor: 'B2', label: 'P. KT XLNT', type: 'wwtp_room', color: 0x059669, gx1: 49.4, gx2: 53.5, gy1: 0.9, gy2: 5.85, h: 3.0 },
+
+    // Tầng Hầm 3 (-11.4m): Phòng KT XLNT
+    { floor: 'B3', label: 'P. KT XLNT', type: 'wwtp_room', color: 0x059669, gx1: 49.4, gx2: 53.5, gy1: 0.9, gy2: 5.85, h: 3.0 },
+
+    // Phòng quạt cấp / quạt thải xuyên 4 tầng hầm (TG1, TG2, TG5)
+    { floor: 'ALL', label: 'TG2 P. QUẠT THẢI', type: 'fan', color: 0x64748b, gx1: 0.9, gx2: 7.5, gy1: 38.9, gy2: 43.1, h: 2.9 },
+    { floor: 'ALL', label: 'TG1 P. QUẠT CẤP', type: 'fan', color: 0x64748b, gx1: 0.9, gx2: 7.5, gy1: 0.9, gy2: 5.9, h: 2.9 },
+    { floor: 'ALL', label: 'TG5 P. QUẠT CẤP', type: 'fan', color: 0x64748b, gx1: 61.8, gx2: 67.0, gy1: 39.2, gy2: 43.1, h: 2.9 },
+  ],
+
+  // Hệ lõi thang máy & cầu thang bộ dưới 4 tầng hầm (A-2B.01..04)
+  cores: {
+    // Cụm lõi thang chính CLT (trục X3-X5, Y2-Y3): TMPC + P1..P4 + P5..P9 + TH2
+    fireLift: { label: 'TM PCCC', gx1: 25.4, gx2: 28.4, gy1: 25.2, gy2: 29.8 },
+    westBank: { label: 'THANG P1–P4', count: 4, gx1: 28.6, gx2: 31.4, gy1: 19.4, gy2: 28.6 },
+    eastBank: { label: 'THANG P5–P9', count: 5, gx1: 34.6, gx2: 37.4, gy1: 19.4, gy2: 29.8 },
+    stairTH2: { label: 'THANG BỘ TH2', gx1: 38.2, gx2: 43.6, gy1: 19.4, gy2: 25.0 },
+    stairTH3: { label: 'THANG BỘ TH3', gx1: 8.2, gx2: 11.2, gy1: 20.0, gy2: 25.8 },
+    stairTH4: { label: 'THANG BỘ TH4', gx1: 62.2, gx2: 66.8, gy1: 31.0, gy2: 37.6 },
+    serviceLift: { label: 'TM HÀNG PB', gx1: 56.6, gx2: 60.8, gy1: 24.8, gy2: 28.8 },
+  },
+};
+
 // Danh sách toàn bộ các tầng (B4 -> Mái) với cao độ thực tế
 export const FLOORS = [
   { id: 'B4', label: 'Hầm B4', y: -14.6, height: 3.2, zone: 'basement', func: 'Bãi đỗ xe & Kỹ thuật' },

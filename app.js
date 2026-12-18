@@ -10,7 +10,8 @@ import {
   FLOORS,
   CAMERA_PRESETS,
   PROJECT_INFO,
-} from './building-data.js?v=4';
+  BASEMENT_SYSTEMS,
+} from './building-data.js?v=5';
 
 // ============================================================================
 // 1. SCENE, CAMERA, RENDERER & CONTROLS
@@ -550,19 +551,312 @@ function buildBasements() {
       });
     });
 
-    // Central core walls inside basement
-    const coreW = DIMENSIONS.core.maxX - DIMENSIONS.core.minX;
-    const coreD = DIMENSIONS.core.maxZ - DIMENSIONS.core.minZ;
-    const coreMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(coreW, fl.height, coreD),
-      materials.coreConcrete
+// Tạo nhãn 3D nổi gọn sắc nét cho từng bể nước, phòng kỹ thuật & lõi thang dưới hầm
+function createBasementLabel(text, accentHex = '#38bdf8') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+  ctx.fillRect(6, 10, 500, 76);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 10, 500, 76);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 30px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 49);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(9.2, 1.75, 1);
+  sprite.renderOrder = 20;
+  return sprite;
+}
+
+// Dựng chi tiết Hệ bể kết cấu (PCCC, Nước thô, Nước tinh, XLNT), Phòng kỹ thuật (Trạm biến áp, Máy phát, Bơm) & Lõi thang máy hầm
+function buildBasementCoreAndTechnical(fl, fGroup) {
+  const S = BASEMENT_SYSTEMS;
+  const concreteWallMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.85,
+    metalness: 0.08,
+  });
+  const glassRoomMat = (hex) => new THREE.MeshPhysicalMaterial({
+    color: hex,
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.25,
+    metalness: 0.1,
+    side: THREE.DoubleSide,
+  });
+
+  // 1. HỆ BỂ KẾT CẤU BTCT (BỂ PCCC 270m³, BỂ NƯỚC THÔ 350m³, BỂ NƯỚC TINH 100m³, BỂ XLNT 260m³/NG.Đ)
+  S.tanks.forEach((tk) => {
+    if (tk.floor !== fl.id) return;
+    const x1 = toWorldX(tk.gx1), x2 = toWorldX(tk.gx2);
+    const z1 = toWorldZ(tk.gy2), z2 = toWorldZ(tk.gy1); // gy lớn -> z nhỏ (Bắc)
+    const w = Math.abs(x2 - x1);
+    const d = Math.abs(z2 - z1);
+    const cx = (x1 + x2) / 2;
+    const cz = (z1 + z2) / 2;
+    const h = tk.height;
+    const wallT = 0.25; // Thành bể BTCT dày 250mm theo KC-8.01..10
+
+    // 4 thành bể BTCT bao quanh
+    const wN = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), concreteWallMat);
+    wN.position.set(cx, fl.y + h / 2, z1 + wallT / 2);
+    const wS = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), concreteWallMat);
+    wS.position.set(cx, fl.y + h / 2, z2 - wallT / 2);
+    const wW = new THREE.Mesh(new THREE.BoxGeometry(wallT, h, d), concreteWallMat);
+    wW.position.set(x1 + wallT / 2, fl.y + h / 2, cz);
+    const wE = new THREE.Mesh(new THREE.BoxGeometry(wallT, h, d), concreteWallMat);
+    wE.position.set(x2 - wallT / 2, fl.y + h / 2, cz);
+    fGroup.add(wN, wS, wW, wE);
+
+    // Các vách ngăn bên trong bể (ngăn lắng / ngăn điều hòa của XLNT & vách chống sóng bể nước)
+    const numBaffles = tk.id === 'wwtp_tank' ? 5 : tk.id === 'raw_water_tank' ? 2 : 1;
+    for (let b = 1; b <= numBaffles; b++) {
+      const bx = x1 + (w * b) / (numBaffles + 1);
+      const baffle = new THREE.Mesh(new THREE.BoxGeometry(0.2, h * 0.85, d - 0.6), concreteWallMat);
+      baffle.position.set(bx, fl.y + (h * 0.85) / 2, cz);
+      fGroup.add(baffle);
+    }
+
+    // Khối nước bên trong bể (màu phân biệt theo công năng, phát sáng nhẹ dễ quan sát)
+    const waterMat = new THREE.MeshPhysicalMaterial({
+      color: tk.color,
+      emissive: tk.color,
+      emissiveIntensity: 0.22,
+      transparent: true,
+      opacity: 0.52,
+      roughness: 0.15,
+      metalness: 0.05,
+    });
+    const waterH = h * 0.78;
+    const water = new THREE.Mesh(new THREE.BoxGeometry(w - wallT * 2.2, waterH, d - wallT * 2.2), waterMat);
+    water.position.set(cx, fl.y + waterH / 2 + 0.1, cz);
+    fGroup.add(water);
+
+    // Viền khung đỉnh bể màu sắc nhận diện + nắp thăm bể (manhole inox)
+    const rim = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)),
+      new THREE.LineBasicMaterial({ color: tk.color })
     );
-    coreMesh.position.set(
-      (DIMENSIONS.core.minX + DIMENSIONS.core.maxX) / 2,
-      fl.y + fl.height / 2,
-      (DIMENSIONS.core.minZ + DIMENSIONS.core.maxZ) / 2
+    rim.position.set(cx, fl.y + h / 2, cz);
+    fGroup.add(rim);
+
+    if (tk.label) {
+      const lbl = createBasementLabel(tk.label, '#' + tk.color.toString(16).padStart(6, '0'));
+      lbl.position.set(cx, fl.y + h + 0.9, cz);
+      fGroup.add(lbl);
+    }
+  });
+
+  // 2. CÁC PHÒNG CHỨC NĂNG TRẠM BIẾN ÁP, MÁY PHÁT, HẠ THẾ, TRUNG THẾ, BƠM & QUẠT
+  const metalDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.6 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.35, metalness: 0.8 });
+  const genYellow = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.35 });
+  const pumpRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.4 });
+  const pumpBlue = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.4 });
+  const cabinetMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.55 });
+  const ledGreen = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+
+  S.techRooms.forEach((rm) => {
+    if (rm.floor !== 'ALL' && rm.floor !== fl.id) return;
+    if (rm.floor === 'ALL' && fl.id === 'B1') return; // Giữ gọn nhãn ở B2-B4; B1 vẫn vẽ khung quạt
+    const x1 = toWorldX(rm.gx1), x2 = toWorldX(rm.gx2);
+    const z1 = toWorldZ(rm.gy2), z2 = toWorldZ(rm.gy1);
+    const w = Math.abs(x2 - x1);
+    const d = Math.abs(z2 - z1);
+    const cx = (x1 + x2) / 2;
+    const cz = (z1 + z2) / 2;
+    const h = Math.min(rm.h, fl.height - 0.15);
+
+    // Khung tường bao bán trong suốt + nền sàn phòng kỹ thuật
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glassRoomMat(rm.color));
+    box.position.set(cx, fl.y + h / 2, cz);
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)),
+      new THREE.LineBasicMaterial({ color: rm.color, transparent: true, opacity: 0.85 })
     );
-    fGroup.add(coreMesh);
+    edges.position.set(cx, fl.y + h / 2, cz);
+    fGroup.add(box, edges);
+
+    // Thiết bị 3D đặc trưng bên trong từng phòng chức năng
+    if (rm.type === 'transformer') {
+      // 3 Máy biến áp khô (cuộn dây đồng + vỏ lưới bảo vệ + thanh cái)
+      for (let i = -1; i <= 1; i++) {
+        const tx = cx + i * (w / 3.4);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.25, 2.2), metalDark);
+        base.position.set(tx, fl.y + 0.14, cz);
+        fGroup.add(base);
+        [-0.45, 0, 0.45].forEach((czOff) => {
+          const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 1.85, 14), copperMat);
+          coil.position.set(tx, fl.y + 1.18, cz + czOff);
+          fGroup.add(coil);
+        });
+        const yoke = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.22, 1.6), metalDark);
+        yoke.position.set(tx, fl.y + 2.2, cz);
+        fGroup.add(yoke);
+      }
+    } else if (rm.type === 'generator') {
+      // 2 Tổ máy phát điện Diesel G1 & G2 công suất lớn
+      [-1, 1].forEach((row) => {
+        const gz = cz + row * (d * 0.24);
+        const skid = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.3, 2.0), metalDark);
+        skid.position.set(cx, fl.y + 0.16, gz);
+        const engine = new THREE.Mesh(new THREE.BoxGeometry(4.8, 1.75, 1.65), genYellow);
+        engine.position.set(cx - 0.2, fl.y + 1.18, gz);
+        const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 3.2, 12), metalDark);
+        muffler.rotation.z = Math.PI / 2;
+        muffler.position.set(cx, fl.y + 2.35, gz);
+        fGroup.add(skid, engine, muffler);
+      });
+    } else if (rm.type === 'oil') {
+      // Bồn dầu ngày trụ nằm ngang
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 4.2, 16), metalDark);
+      tank.rotation.z = Math.PI / 2;
+      tank.position.set(cx, fl.y + 1.15, cz);
+      fGroup.add(tank);
+    } else if (rm.type === 'lv' || rm.type === 'mv' || rm.type === 'server') {
+      // Dãy tủ điện Hạ thế / Trung thế / Tủ Rack Server có đèn trạng thái
+      const count = rm.type === 'lv' ? 8 : rm.type === 'server' ? 6 : 3;
+      const alongX = w >= d;
+      for (let i = 0; i < count; i++) {
+        const frac = (i + 0.5) / count - 0.5;
+        const cab = new THREE.Mesh(
+          new THREE.BoxGeometry(alongX ? (w * 0.78) / count : 0.9, 2.2, alongX ? 1.0 : (d * 0.78) / count),
+          cabinetMat
+        );
+        cab.position.set(cx + (alongX ? frac * w * 0.84 : 0), fl.y + 1.1, cz + (alongX ? 0 : frac * d * 0.84));
+        const ind = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), ledGreen);
+        ind.position.set(cab.position.x, fl.y + 1.95, cab.position.z + (alongX ? 0.52 : 0));
+        fGroup.add(cab, ind);
+      }
+    } else if (rm.type === 'pump') {
+      // Cụm 3 máy bơm PCCC / Bơm cấp nước + ống góp
+      const pMat = fl.id === 'B1' ? pumpRed : pumpBlue;
+      for (let i = -1; i <= 1; i++) {
+        const px = cx + i * Math.min(2.6, w / 3.5);
+        const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 1.2, 12), pMat);
+        motor.rotation.x = Math.PI / 2;
+        motor.position.set(px, fl.y + 0.65, cz);
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 1.5), concreteWallMat);
+        plinth.position.set(px, fl.y + 0.14, cz);
+        fGroup.add(motor, plinth);
+      }
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, w * 0.75, 10), pMat);
+      pipe.rotation.z = Math.PI / 2;
+      pipe.position.set(cx, fl.y + 1.35, cz - 0.6);
+      fGroup.add(pipe);
+    }
+
+    if (rm.label && (rm.floor !== 'ALL' || fl.id === 'B2')) {
+      const lbl = createBasementLabel(rm.label, '#' + rm.color.toString(16).padStart(6, '0'));
+      lbl.position.set(cx, fl.y + h + 0.75, cz);
+      fGroup.add(lbl);
+    }
+  });
+
+  // 3. HỆ LÕI THANG MÁY (TMPC, P1–P4, P5–P9, TMPB) & 3 CẦU THANG BỘ (TH2, TH3, TH4)
+  const coreWallMat = materials.coreConcrete;
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+  const cabGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.35,
+    transparent: true,
+    opacity: 0.55,
+  });
+
+  function addLiftBank(cfg, doorFaceSignX) {
+    const x1 = toWorldX(cfg.gx1), x2 = toWorldX(cfg.gx2);
+    const z1 = toWorldZ(cfg.gy2), z2 = toWorldZ(cfg.gy1);
+    const w = Math.abs(x2 - x1);
+    const d = Math.abs(z2 - z1);
+    const cx = (x1 + x2) / 2;
+    const cz = (z1 + z2) / 2;
+    const h = fl.height;
+
+    // Vách bê tông giếng thang
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), coreWallMat);
+    shaft.position.set(cx, fl.y + h / 2, cz);
+    fGroup.add(shaft);
+
+    // Các cửa thang máy inox & khe sáng giếng thang theo số lượng thang thực tế
+    const count = cfg.count || 1;
+    for (let i = 0; i < count; i++) {
+      const sz = z1 + (d * (i + 0.5)) / count;
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.25, 1.2), doorMat);
+      door.position.set(cx + doorFaceSignX * (w / 2 + 0.03), fl.y + 1.15, sz);
+      fGroup.add(door);
+
+      // Vẽ cabin phát sáng nhẹ ở tầng B1 & B4 để nhận diện rõ từng hố thang
+      if (fl.id === 'B1' || fl.id === 'B4') {
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.5, 2.1, (d / count) - 0.35), cabGlowMat);
+        cab.position.set(cx, fl.y + 1.2, sz);
+        fGroup.add(cab);
+      }
+    }
+  }
+
+  addLiftBank(S.cores.fireLift, 1);  // Thang máy PCCC (TMPC)
+  addLiftBank(S.cores.westBank, 1);  // 4 thang khách Tây (P1–P4) quay cửa vào sảnh giữa (+X)
+  addLiftBank(S.cores.eastBank, -1); // 5 thang khách Đông (P5–P9) quay cửa vào sảnh giữa (-X)
+  if (fl.id === 'B1') {
+    addLiftBank(S.cores.serviceLift, -1); // Thang chở hàng PB ở Hầm 1
+  }
+
+  // Nhãn Cụm Lõi Thang Máy Trung Tâm trên tầng B1
+  if (fl.id === 'B1') {
+    const cltX = (toWorldX(S.cores.fireLift.gx1) + toWorldX(S.cores.eastBank.gx2)) / 2;
+    const cltZ = (toWorldZ(S.cores.westBank.gy2) + toWorldZ(S.cores.westBank.gy1)) / 2;
+    const cltLbl = createBasementLabel('LÕI THANG MÁY (PCCC + P1–P9)', '#e2e8f0');
+    cltLbl.position.set(cltX, fl.y + fl.height + 0.9, cltZ);
+    fGroup.add(cltLbl);
+  }
+
+  // Các buồng thang bộ thoát hiểm TH2, TH3, TH4 (vách bê tông + 2 vế bậc thang 3D)
+  [S.cores.stairTH2, S.cores.stairTH3, S.cores.stairTH4].forEach((st) => {
+    const x1 = toWorldX(st.gx1), x2 = toWorldX(st.gx2);
+    const z1 = toWorldZ(st.gy2), z2 = toWorldZ(st.gy1);
+    const w = Math.abs(x2 - x1);
+    const d = Math.abs(z2 - z1);
+    const cx = (x1 + x2) / 2;
+    const cz = (z1 + z2) / 2;
+    const h = fl.height;
+
+    const wallT = 0.22;
+    const stMat = glassRoomMat(0x94a3b8);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stMat);
+    box.position.set(cx, fl.y + h / 2, cz);
+    const edge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)),
+      new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.7 })
+    );
+    edge.position.set(cx, fl.y + h / 2, cz);
+
+    // 2 vế bản thang nghiêng + chiếu nghỉ giữa tầng
+    const landing = new THREE.Mesh(new THREE.BoxGeometry(w - wallT * 2, 0.18, d * 0.28), concreteWallMat);
+    landing.position.set(cx, fl.y + h / 2, z1 + d * 0.18);
+    const flightLen = Math.hypot(d * 0.62, h / 2);
+    const flightAng = Math.atan2(h / 2, d * 0.62);
+    const f1 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.18, flightLen), concreteWallMat);
+    f1.position.set(cx - w * 0.22, fl.y + h * 0.25, cz + d * 0.1);
+    f1.rotation.x = -flightAng;
+    const f2 = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 0.18, flightLen), concreteWallMat);
+    f2.position.set(cx + w * 0.22, fl.y + h * 0.75, cz + d * 0.1);
+    f2.rotation.x = flightAng;
+
+    fGroup.add(box, edge, landing, f1, f2);
+  });
+}
+
+    // Dựng chi tiết hệ bể (PCCC, Nước thô, Nước tinh, XLNT), trạm biến áp, máy phát, bơm & lõi thang máy hầm
+    buildBasementCoreAndTechnical(fl, fGroup);
 
     // Đường dốc 2 làn DD1 chuẩn theo KT & KC cho từng tầng hầm
     if (fl.id === 'B1') {
@@ -621,15 +915,19 @@ function buildBasements() {
     }
   });
 
-  // Elevator pit at -17.0m under core
-  const pitW = DIMENSIONS.core.maxX - DIMENSIONS.core.minX + 0.8;
-  const pitD = DIMENSIONS.core.maxZ - DIMENSIONS.core.minZ + 0.8;
+  // Hố pít thang máy sâu xuống -17.0m ngay dưới cụm giếng thang máy TMPC + P1..P9 (trục X3-X5, Y2-Y3)
+  const pitMinX = toWorldX(25.2);
+  const pitMaxX = toWorldX(37.8);
+  const pitMinZ = toWorldZ(30.2);
+  const pitMaxZ = toWorldZ(19.0);
+  const pitW = pitMaxX - pitMinX;
+  const pitD = pitMaxZ - pitMinZ;
   const pitH = 2.4;
   const pitMesh = new THREE.Mesh(new THREE.BoxGeometry(pitW, pitH, pitD), materials.coreConcrete);
   pitMesh.position.set(
-    (DIMENSIONS.core.minX + DIMENSIONS.core.maxX) / 2,
+    (pitMinX + pitMaxX) / 2,
     -14.6 - pitH / 2,
-    (DIMENSIONS.core.minZ + DIMENSIONS.core.maxZ) / 2
+    (pitMinZ + pitMaxZ) / 2
   );
   basementGroup.add(pitMesh);
 
