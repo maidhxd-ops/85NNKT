@@ -104,15 +104,26 @@ export const DIMENSIONS = {
     entranceMinX: toWorldX(25.0), // X3
     entranceMaxX: toWorldX(42.8), // X5
   },
-  // Đường dốc 2 làn xuống 4 tầng hầm (khu vực biên Tây X0-X1, rộng 5.8m, không vướng cột)
+  // Đường dốc 2 làn DD1 xuống 4 tầng hầm — theo chính xác bản vẽ KT (A-7.01..03, A-2B.05) & KC (KC-7.28..30, KC-3.04)
+  // Nằm tại khoang trục X2-X3 (rộng thông thủy 8.15m = 8800 - 400 - 250), đi vào từ mặt BẮC (Y3+2.73m) về phía NAM
   ramp: {
-    minX: -34.2,
-    maxX: -28.4,
-    width: 5.8,
-    entryStartZ: 13.5,  // Đầu dốc tiếp nối từ vỉa hè Lê Văn Thiêm
-    entryEndZ: -10.5,   // Chân dốc tại sàn Hầm B1 (-5.0m)
-    innerStartZ: 10.5,  // Đầu dốc các tầng hầm B1->B2->B3->B4
-    innerEndZ: -8.5,    // Chân dốc tầng hầm bên dưới
+    minX: toWorldX(16.2) + 0.4,       // -18.00 (cách trục X2 400mm về phía Đông)
+    maxX: toWorldX(25.0) - 0.25,      // -9.85  (cách trục X3 250mm về phía Tây)
+    width: 8.15,                      // 8150mm thông thủy lòng dốc
+    entryStartZ: toWorldZ(30.9 + 2.73),   // -15.13 (đỉnh dốc phía Bắc, cách trục Y3 2.73m, cốt -0.50m)
+    entryStraightEndZ: toWorldZ(18.9 - 3.5), // +3.10 (hết đoạn thẳng T1->B1 tại Y2-3.5m, cốt -3.35m)
+    entryTurnY: -3.35,                // cao độ bắt đầu đoạn cong 90° sang Tây xuống Hầm B1 (-5.00m)
+    entryCurveInnerR: 1.0,            // bán kính cong trong R1000 quanh cột trục X2
+    entryCurveOuterR: 8.2,            // bán kính cong ngoài R8200 (A-7.02 / KC-7.30)
+    innerStartZ: toWorldZ(30.9),      // -12.40 (đỉnh dốc các tầng hầm B1->B2->B3->B4 ngay trục Y3)
+    innerEndZ: toWorldZ(18.9 - 5.7),  // +5.30  (chân dốc vượt trục Y2 5.70m, i = 17.7%)
+    t1RaisedSlab: {                   // Sàn Tầng 1 nâng cốt +1.550 (KC-3.04 / A-2B.05) trên đỉnh dốc X2-X3
+      minX: toWorldX(16.2),           // -18.40 (trục X2)
+      maxX: toWorldX(25.0),           // -9.60  (trục X3)
+      minZ: toWorldZ(30.9) - 1.4,     // -13.80 (mép Bắc khối tháp)
+      maxZ: toWorldZ(18.9),           // -0.40  (trục Y2)
+      elevation: 1.55,                // +1.550m đảm bảo thông thủy > 2.5m
+    },
   },
 };
 
@@ -222,16 +233,16 @@ export const CAMERA_PRESETS = {
   },
   basement: {
     label: 'Mặt cắt 4 Tầng hầm',
-    pos: [78, 22, 76],
-    target: [0, -7, 0],
-    sliceIndex: FLOORS.length,
+    pos: [-66, 22, 46],
+    target: [-14, -7.5, -2],
+    sliceIndex: 4, // Hiện trọn vẹn 4 tầng hầm B4 -> B1 + đường dốc DD1
     showBasement: true,
     lighting: 'day',
   },
   ramp: {
     label: 'Đường dốc xuống hầm',
-    pos: [-52, 14, 34],
-    target: [-31, -1.5, 4],
+    pos: [-28, 16, -44],
+    target: [-14, -1.5, -13],
     sliceIndex: FLOORS.length,
     showBasement: false,
     lighting: 'day',
