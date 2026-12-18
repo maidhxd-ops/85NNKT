@@ -70,7 +70,9 @@ export const DIMENSIONS = {
     maxZ: toWorldZ(6.1) + 1.4,       // +13.8
     width: 56.4,
     depth: 29.0,
-    chamfer: 14.0,                   // Vát góc 45° hướng Đông Nam (đường chéo ~19.8m cho vách răng cưa VK3)
+    chamfer: 10.0,                   // Góc vát răng cưa Đông Nam 10.0m x 10.0m (4 bậc x 2.5m theo chính xác A-6.37 VK3)
+    zigzagSteps: 4,                  // Đúng 4 bậc răng cưa (8 cạnh vuông góc 2500mm = 1300 + 1200)
+    zigzagStepSize: 2.5,             // Mỗi bậc 2.50m x 2.50m (A-6.37 KEY PLAN 1)
     setbackFloor: 13,                // Tầng bắt đầu thu hẹp góc Tây Bắc & mặt Bắc (+45.5m)
     upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2: X1->X2)
     upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 nằm ngay trục Y3, giật lùi đúng 2.8m theo A-3.01/A-3.03)

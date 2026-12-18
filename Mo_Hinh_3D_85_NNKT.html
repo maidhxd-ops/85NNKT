@@ -912,7 +912,9 @@ const DIMENSIONS = {
     maxZ: toWorldZ(6.1) + 1.4,       // +13.8
     width: 56.4,
     depth: 29.0,
-    chamfer: 14.0,                   // Vát góc 45° hướng Đông Nam (đường chéo ~19.8m cho vách răng cưa VK3)
+    chamfer: 10.0,                   // Góc vát răng cưa Đông Nam 10.0m x 10.0m (4 bậc x 2.5m theo chính xác A-6.37 VK3)
+    zigzagSteps: 4,                  // Đúng 4 bậc răng cưa (8 cạnh vuông góc 2500mm = 1300 + 1200)
+    zigzagStepSize: 2.5,             // Mỗi bậc 2.50m x 2.50m (A-6.37 KEY PLAN 1)
     setbackFloor: 13,                // Tầng bắt đầu thu hẹp góc Tây Bắc & mặt Bắc (+45.5m)
     upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2: X1->X2)
     upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 nằm ngay trục Y3, giật lùi đúng 2.8m theo A-3.01/A-3.03)
@@ -1514,8 +1516,23 @@ function createFloorFootprintShape(isUpper = false, inset = 0, withFloor12Hole =
   const shape = new THREE.Shape();
   shape.moveTo(minX, -minZ);          // NW
   shape.lineTo(maxX, -minZ);          // NE
-  shape.lineTo(maxX, -(maxZ - c));    // East chamfer start
-  shape.lineTo(maxX - c, -maxZ);      // South chamfer end
+  if (inset === 0 && T.zigzagSteps) {
+    // Góc Đông Nam răng cưa chính xác theo A-6.37 (VK3) & A-2B.09: 4 bậc lõm 2.5m x 2.5m từ điểm 10 xuống điểm 2
+    const steps = T.zigzagSteps;
+    const step = T.chamfer / steps;
+    let cx = maxX;
+    let cz = maxZ - T.chamfer;
+    shape.lineTo(cx, -cz); // Điểm 10 (mép Đông)
+    for (let i = 0; i < steps; i++) {
+      cx -= step; // Lùi vào Tây 2.5m (cạnh mặt Nam)
+      shape.lineTo(cx, -cz);
+      cz += step; // Tiến ra Nam 2.5m (cạnh mặt Đông)
+      shape.lineTo(cx, -cz);
+    }
+  } else {
+    shape.lineTo(maxX, -(maxZ - c));    // East chamfer start
+    shape.lineTo(maxX - c, -maxZ);      // South chamfer end
+  }
   shape.lineTo(minX, -maxZ);          // SW
   shape.closePath();
 
@@ -2898,56 +2915,70 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
 }
 
 function buildZigzagCornerFloor(fGroup, yBottom, h, floorIdx) {
-  // Diagonal runs from P0 = (T.maxX - T.chamfer, T.maxZ) to P1 = (T.maxX, T.maxZ - T.chamfer)
-  const p0x = T.maxX - T.chamfer;
-  const p0z = T.maxZ;
-  const p1x = T.maxX;
-  const p1z = T.maxZ - T.chamfer;
-
-  const teethCount = 11; // 11 sawtooth modules along ~19.8m diagonal (~1.8m pitch, ~1.27m facet width)
-  const dx = (p1x - p0x) / teethCount;
-  const dz = (p1z - p0z) / teethCount;
-  const facetW = Math.hypot(dx, dz) / Math.SQRT2;
+  // Vách kính góc Đông Nam VK3 chính xác theo A-6.37 (KEY PLAN 1 & Mặt cắt 2-2) & A-2B.09:
+  // Đúng 4 bậc răng cưa lõm vuông góc 90°, mỗi cạnh dài 2.50m (chia 2 tấm kính 1.3m + 1.2m, spandrel cao 0.60m)
+  const steps = T.zigzagSteps || 4;
+  const step = T.chamfer / steps; // 2.50m
+  const spandrelH = 0.60;
+  const glassH = Math.max(0.4, h - spandrelH);
+  const glassY = yBottom + spandrelH + glassH / 2;
   const yMid = yBottom + h / 2;
 
-  const glassFacetGeo = new THREE.BoxGeometry(facetW, h - 0.14, 0.1);
-  const ridgeMullionGeo = new THREE.BoxGeometry(0.14, h, 0.16);
-  const transomGeo = new THREE.BoxGeometry(facetW, 0.18, 0.16);
+  const glassGeo = new THREE.BoxGeometry(step, glassH, 0.12);
+  const spandrelGeo = new THREE.BoxGeometry(step, spandrelH, 0.22);
+  const cornerPostGeo = new THREE.BoxGeometry(0.18, h, 0.18);
+  const midMulGeo = new THREE.BoxGeometry(0.08, glassH, 0.16);
+  const finGeoNS = new THREE.BoxGeometry(0.22, h, 0.48);
+  const finGeoEW = new THREE.BoxGeometry(0.48, h, 0.22);
 
-  for (let i = 0; i < teethCount; i++) {
-    const ax = p0x + dx * i;
-    const az = p0z + dz * i;
-    const bx = p0x + dx * (i + 1);
-    const bz = p0z + dz * (i + 1);
+  // Bắt đầu từ điểm 2 = (T.maxX - 10.0, T.maxZ) đi theo 4 bậc lên điểm 10 = (T.maxX, T.maxZ - 10.0)
+  let cx = T.maxX - T.chamfer;
+  let cz = T.maxZ;
 
-    // 90° sawtooth apex protrudes outward (+X, +Z) so each tooth has one South-facing (+Z) and one East-facing (+X) facet
-    const apexX = bx;
-    const apexZ = az;
+  // Trụ góc tại điểm 2
+  const pStart = new THREE.Mesh(cornerPostGeo, materials.mullionDark);
+  pStart.position.set(cx, yMid, cz);
+  fGroup.add(pStart);
 
-    // Facet 1: South-facing (+Z) from (ax, az) to (apexX, apexZ)
-    const f1 = new THREE.Mesh(glassFacetGeo, materials.glassZigzag);
-    f1.position.set((ax + apexX) / 2, yMid, az);
-    fGroup.add(f1);
+  for (let i = 0; i < steps; i++) {
+    // Cạnh 1 (2->3, 4->5, 6->7, 8->9): chạy lên Bắc (-Z) dài 2.50m, mặt kính quay sang Đông (+X)
+    const eastMidZ = cz - step / 2;
+    const gE = new THREE.Mesh(glassGeo, materials.glassZigzag);
+    gE.rotation.y = Math.PI / 2;
+    gE.position.set(cx, glassY, eastMidZ);
+    const sE = new THREE.Mesh(spandrelGeo, materials.spandrel);
+    sE.rotation.y = Math.PI / 2;
+    sE.position.set(cx, yBottom + spandrelH / 2, eastMidZ);
+    // Đố chia kính 1300mm + 1200mm (A-6.37)
+    const mE = new THREE.Mesh(midMulGeo, materials.mullionDark);
+    mE.rotation.y = Math.PI / 2;
+    mE.position.set(cx + 0.04, glassY, cz - 1.3);
+    const fE = new THREE.Mesh(finGeoEW, materials.finStone);
+    fE.position.set(cx + 0.14, yMid, cz - 1.3);
+    fGroup.add(gE, sE, mE, fE);
 
-    const t1 = new THREE.Mesh(transomGeo, materials.mullionDark);
-    t1.position.set((ax + apexX) / 2, yBottom + 0.1, az + 0.04);
-    fGroup.add(t1);
+    cz -= step; // Đỉnh góc trong (điểm 3, 5, 7, 9)
+    const pIn = new THREE.Mesh(cornerPostGeo, materials.mullionDark);
+    pIn.position.set(cx, yMid, cz);
+    fGroup.add(pIn);
 
-    // Facet 2: East-facing (+X) from (apexX, apexZ) to (bx, bz)
-    const f2 = new THREE.Mesh(glassFacetGeo, materials.glassZigzag);
-    f2.rotation.y = Math.PI / 2;
-    f2.position.set(bx, yMid, (apexZ + bz) / 2);
-    fGroup.add(f2);
+    // Cạnh 2 (3->4, 5->6, 7->8, 9->10): chạy sang Đông (+X) dài 2.50m, mặt kính quay sang Nam (+Z)
+    const southMidX = cx + step / 2;
+    const gS = new THREE.Mesh(glassGeo, materials.glassZigzag);
+    gS.position.set(southMidX, glassY, cz);
+    const sS = new THREE.Mesh(spandrelGeo, materials.spandrel);
+    sS.position.set(southMidX, yBottom + spandrelH / 2, cz);
+    // Đố chia kính 1200mm + 1300mm (A-6.37)
+    const mS = new THREE.Mesh(midMulGeo, materials.mullionDark);
+    mS.position.set(cx + 1.2, glassY, cz + 0.04);
+    const fS = new THREE.Mesh(finGeoNS, materials.finStone);
+    fS.position.set(cx + 1.2, yMid, cz + 0.14);
+    fGroup.add(gS, sS, mS, fS);
 
-    const t2 = new THREE.Mesh(transomGeo, materials.mullionDark);
-    t2.rotation.y = Math.PI / 2;
-    t2.position.set(bx + 0.04, yBottom + 0.1, (apexZ + bz) / 2);
-    fGroup.add(t2);
-
-    // Vertical dark aluminum mullion on outer sawtooth ridge
-    const ridge = new THREE.Mesh(ridgeMullionGeo, materials.mullionDark);
-    ridge.position.set(apexX + 0.03, yMid, apexZ + 0.03);
-    fGroup.add(ridge);
+    cx += step; // Đỉnh góc ngoài (điểm 4, 6, 8, 10)
+    const pOut = new THREE.Mesh(cornerPostGeo, materials.mullionDark);
+    pOut.position.set(cx, yMid, cz);
+    fGroup.add(pOut);
   }
 }
 
