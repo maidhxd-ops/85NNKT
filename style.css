@@ -89,22 +89,22 @@ body {
   margin-top: 3px;
 }
 
-/* Right Control Panel */
+/* Compact Right Control Panel */
 .control-panel {
   position: fixed;
-  top: 16px;
-  right: 16px;
-  bottom: 16px;
-  width: 316px;
+  top: 12px;
+  right: 12px;
+  max-height: calc(100vh - 24px);
+  width: 224px;
   z-index: 20;
-  background: var(--panel-bg);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(13, 19, 31, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--panel-border);
-  border-radius: var(--radius);
+  border-radius: 10px;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   transition: transform 0.25s ease;
 }
 
@@ -113,7 +113,7 @@ body {
 }
 
 .panel-header {
-  padding: 12px 14px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--panel-border);
   display: flex;
   align-items: center;
@@ -121,10 +121,10 @@ body {
 }
 
 .panel-header h2 {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.7px;
+  letter-spacing: 0.6px;
   color: var(--accent);
 }
 
@@ -132,9 +132,9 @@ body {
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid var(--panel-border);
   color: var(--text-main);
-  border-radius: 8px;
-  padding: 4px 9px;
-  font-size: 12px;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -145,20 +145,20 @@ body {
 
 .panel-toggle-fab {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: 12px;
+  right: 12px;
   z-index: 19;
-  background: var(--panel-bg);
-  backdrop-filter: blur(12px);
+  background: rgba(13, 19, 31, 0.82);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--panel-border);
   color: #fff;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 13px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   display: none;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
 
 .panel-toggle-fab.visible {
@@ -166,16 +166,16 @@ body {
 }
 
 .panel-body {
-  padding: 12px 14px;
+  padding: 8px 10px;
   overflow-y: auto;
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 9px;
 }
 
 .panel-body::-webkit-scrollbar {
-  width: 5px;
+  width: 4px;
 }
 
 .panel-body::-webkit-scrollbar-thumb {
@@ -186,14 +186,14 @@ body {
 .section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 
 .section-title {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.7px;
+  letter-spacing: 0.6px;
   color: var(--text-muted);
   display: flex;
   align-items: center;
@@ -204,21 +204,46 @@ body {
 .btn-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 4px;
 }
 
 .btn-chip {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--panel-border);
   color: var(--text-main);
-  padding: 8px 8px;
-  border-radius: 8px;
-  font-size: 11.5px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
-  text-align: left;
+  text-align: center;
   transition: all 0.15s ease;
-  line-height: 1.25;
+  line-height: 1.2;
+}
+
+.more-options {
+  border-top: 1px solid var(--panel-border);
+  padding-top: 6px;
+}
+
+.more-options summary {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+  padding: 3px 2px;
+}
+
+.more-options summary:hover {
+  color: var(--text-main);
+}
+
+.more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .btn-chip:hover {
@@ -607,18 +632,30 @@ input[type='range'] {
   font-size: 11.5px;
 }
 
-@media (max-width: 900px) {
-  .cam-nav-pad {
-    display: none;
-  }
+.cam-nav-pad {
+  display: none;
+}
+
+.cam-nav-pad.fly-active {
+  display: flex;
+}
+
+.slider-box {
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.toggle-item {
+  padding: 2px 0;
+  font-size: 11px;
 }
 
 @media (max-width: 768px) {
-  .top-header {
-    max-width: calc(100% - 80px);
-  }
   .control-panel {
-    width: 280px;
+    width: 205px;
+    top: 8px;
+    right: 8px;
+    max-height: calc(100vh - 16px);
   }
   .bottom-bar {
     display: none;

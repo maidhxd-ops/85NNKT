@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mô hình 3D Tòa nhà 85 Ngụy Như Kon Tum</title>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=7" />
   <script type="importmap">
     {
       "imports": {
@@ -35,72 +35,24 @@
   <div id="canvas-container"></div>
 
   <!-- Toggle FAB when panel collapsed -->
-  <button id="open-panel-btn" class="panel-toggle-fab">☰ Bảng điều khiển</button>
+  <button id="open-panel-btn" class="panel-toggle-fab">☰ Điều khiển</button>
 
-  <!-- Right Control Panel -->
+  <!-- Compact Right Control Panel -->
   <aside id="control-panel" class="control-panel">
     <div class="panel-header">
-      <h2>Điều khiển mô hình 3D</h2>
-      <button id="close-panel-btn" class="icon-btn" title="Thu gọn bảng">✕</button>
+      <h2>Điều khiển 3D</h2>
+      <div style="display:flex; gap:4px;">
+        <button id="reset-view-btn" class="icon-btn" title="Đặt lại góc nhìn">↺</button>
+        <button id="close-panel-btn" class="icon-btn" title="Thu gọn">✕</button>
+      </div>
     </div>
 
     <div class="panel-body">
-      <!-- Camera Mode Switcher -->
+      <!-- Floor Slicer (trên cùng - dùng nhiều nhất) -->
       <div class="section">
         <div class="section-title">
-          <span>Chế độ Camera</span>
-          <span style="color: #38bdf8; font-size: 10px;">WASD • Kéo chuột</span>
-        </div>
-        <div class="mode-tabs" id="camera-mode-tabs">
-          <button class="mode-tab active" data-mode="orbit">🔄 Xoay 360°</button>
-          <button class="mode-tab" data-mode="fly">🚶 Đi/Bay tự do</button>
-          <button class="mode-tab" data-mode="tour">🎬 Tour quanh nhà</button>
-        </div>
-        <div class="speed-row">
-          <span>Tốc độ di chuyển</span>
-          <input type="range" id="cam-speed-slider" min="10" max="80" value="32" />
-          <span id="cam-speed-val">32</span>
-        </div>
-      </div>
-
-      <!-- Camera Presets -->
-      <div class="section">
-        <div class="section-title">Góc nhìn nhanh (Mọi hướng)</div>
-        <div class="btn-grid" id="camera-presets">
-          <button class="btn-chip active" data-preset="overview">🏢 Đông Nam (Chính)</button>
-          <button class="btn-chip" data-preset="rearNW">🧭 Tây Bắc (Mặt sau)</button>
-          <button class="btn-chip" data-preset="southElev">📐 Mặt Lê Văn Thiêm</button>
-          <button class="btn-chip" data-preset="eastElev">📐 Mặt Ngụy Như KT</button>
-          <button class="btn-chip" data-preset="topDown">🛰️ Nhìn từ trên cao</button>
-          <button class="btn-chip" data-preset="pedestrian">🚶 Góc người đi bộ</button>
-          <button class="btn-chip" data-preset="zigzag">💎 Góc răng cưa VK3</button>
-          <button class="btn-chip" data-preset="canopy">☂️ Mái sảnh Canopy</button>
-          <button class="btn-chip highlight-warm" data-preset="floor12">📐 Sàn tầng 12 (Ô trống)</button>
-          <button class="btn-chip" data-preset="basement">🕳️ Mặt cắt 4 Tầng hầm</button>
-          <button class="btn-chip" data-preset="ramp">🚗 Đường dốc hầm</button>
-          <button class="btn-chip" data-preset="nightHero" style="grid-column: span 2;">✨ Phối cảnh Chiếu sáng đêm PA2</button>
-        </div>
-      </div>
-
-      <!-- Lighting Modes -->
-      <div class="section">
-        <div class="section-title">
-          <span>Chế độ chiếu sáng</span>
-          <span style="color: #f59e0b; font-size: 10px;">PA2 DMX512</span>
-        </div>
-        <div class="lighting-grid" id="lighting-modes">
-          <button class="btn-chip active" data-lighting="day">☀️ Ban ngày</button>
-          <button class="btn-chip" data-lighting="night_static">🌙 Đêm PA2 Tĩnh (3000K)</button>
-          <button class="btn-chip" data-lighting="night_dmx">🎆 Đêm PA2 Động DMX</button>
-          <button class="btn-chip" data-lighting="night_white">❄️ Đêm Trắng hiện đại</button>
-        </div>
-      </div>
-
-      <!-- Floor Slicer -->
-      <div class="section">
-        <div class="section-title">
-          <span>Cắt lớp theo tầng</span>
-          <button id="reset-slice-btn" class="icon-btn" style="padding: 2px 7px; font-size: 10px;">Hiện đủ</button>
+          <span>Cắt tầng</span>
+          <button id="reset-slice-btn" class="icon-btn" style="padding: 1px 6px; font-size: 10px;">Hiện đủ</button>
         </div>
         <div class="slider-box">
           <div class="slider-header">
@@ -108,105 +60,120 @@
             <span class="floor-elev" id="slice-floor-elev">+90.5m</span>
           </div>
           <input type="range" id="floor-slider" min="1" max="27" value="27" />
-          <div class="floor-func" id="slice-floor-func">
-            Hiển thị đầy đủ từ Hầm B4 (-14.6m) đến Tầng Tum & Mái (+90.5m).
+          <div class="floor-func" id="slice-floor-func" style="display:none;"></div>
+        </div>
+      </div>
+
+      <!-- Camera Presets (6 góc nhìn thiết yếu) -->
+      <div class="section">
+        <div class="section-title">Góc nhìn</div>
+        <div class="btn-grid" id="camera-presets">
+          <button class="btn-chip active" data-preset="overview">🏢 Tổng thể</button>
+          <button class="btn-chip" data-preset="rearNW">🧭 Mặt sau</button>
+          <button class="btn-chip" data-preset="basement">🕳️ Tầng hầm</button>
+          <button class="btn-chip" data-preset="ramp">🚗 Đường dốc</button>
+          <button class="btn-chip highlight-warm" data-preset="floor12">📐 Sàn T12</button>
+          <button class="btn-chip" data-preset="nightHero">✨ Đêm PA2</button>
+        </div>
+      </div>
+
+      <!-- Lighting Modes (1 hàng gọn) -->
+      <div class="section">
+        <div class="section-title">Ánh sáng</div>
+        <div class="mode-tabs" id="lighting-modes">
+          <button class="btn-chip active" data-lighting="day">☀️ Ngày</button>
+          <button class="btn-chip" data-lighting="night_static">🌙 Đêm</button>
+          <button class="btn-chip" data-lighting="night_dmx">🎆 DMX</button>
+        </div>
+      </div>
+
+      <!-- Camera Mode Switcher (1 hàng gọn) -->
+      <div class="section">
+        <div class="section-title">Camera</div>
+        <div class="mode-tabs" id="camera-mode-tabs">
+          <button class="mode-tab active" data-mode="orbit">Xoay</button>
+          <button class="mode-tab" data-mode="fly">Đi/Bay</button>
+          <button class="mode-tab" data-mode="tour">Tour</button>
+        </div>
+      </div>
+
+      <!-- Tùy chọn nâng cao (gập gọn mặc định) -->
+      <details class="more-options">
+        <summary>⚙ Tùy chọn ẩn/hiện lớp</summary>
+        <div class="more-body">
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#38bdf8;"></span> Mặt dựng kính</span>
+              <input type="checkbox" id="toggle-facade" checked />
+            </label>
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#10b981;"></span> Mở nắp hầm</span>
+              <input type="checkbox" id="toggle-basement-cutaway" />
+            </label>
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#64748b;"></span> Cây & Hạ tầng</span>
+              <input type="checkbox" id="toggle-site" checked />
+            </label>
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#94a3b8;"></span> Mái Canopy</span>
+              <input type="checkbox" id="toggle-canopy" checked />
+            </label>
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#f59e0b;"></span> Ô trống T12</span>
+              <input type="checkbox" id="toggle-floor12" checked />
+            </label>
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#a855f7;"></span> Đèn LED PA2</span>
+              <input type="checkbox" id="toggle-leds" checked />
+            </label>
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#e2e8f0;"></span> Tự xoay</span>
+              <input type="checkbox" id="toggle-autorotate" />
+            </label>
           </div>
+          <div class="speed-row">
+            <span>Tốc độ bay</span>
+            <input type="range" id="cam-speed-slider" min="10" max="80" value="32" />
+            <span id="cam-speed-val">32</span>
+          </div>
+          <button id="export-glb-btn" class="btn-primary" style="width:100%; padding:6px; font-size:11px;">⬇ Xuất 3D (.GLB)</button>
         </div>
-      </div>
-
-      <!-- Layer Toggles -->
-      <div class="section">
-        <div class="section-title">Ẩn / Hiện lớp kiến trúc</div>
-        <div class="toggle-list">
-          <label class="toggle-item">
-            <span class="toggle-label"><span class="dot" style="background:#38bdf8;"></span> Mặt dựng nhôm kính (VK1 & VK3)</span>
-            <input type="checkbox" id="toggle-facade" checked />
-          </label>
-          <label class="toggle-item">
-            <span class="toggle-label"><span class="dot" style="background:#f59e0b;"></span> Nhấn mạnh Ô trống Tầng 12</span>
-            <input type="checkbox" id="toggle-floor12" checked />
-          </label>
-          <label class="toggle-item">
-            <span class="toggle-label"><span class="dot" style="background:#94a3b8;"></span> Mái sảnh Canopy & Thanh giằng</span>
-            <input type="checkbox" id="toggle-canopy" checked />
-          </label>
-          <label class="toggle-item">
-            <span class="toggle-label"><span class="dot" style="background:#10b981;"></span> Mở mặt đất (Xem 4 Tầng hầm)</span>
-            <input type="checkbox" id="toggle-basement-cutaway" />
-          </label>
-          <label class="toggle-item">
-            <span class="toggle-label"><span class="dot" style="background:#a855f7;"></span> Đèn LED mặt đứng PA2</span>
-            <input type="checkbox" id="toggle-leds" checked />
-          </label>
-          <label class="toggle-item">
-            <span class="toggle-label"><span class="dot" style="background:#64748b;"></span> Hạ tầng & Đường phố xung quanh</span>
-            <input type="checkbox" id="toggle-site" checked />
-          </label>
-          <label class="toggle-item">
-            <span class="toggle-label"><span class="dot" style="background:#e2e8f0;"></span> Tự động xoay chậm</span>
-            <input type="checkbox" id="toggle-autorotate" />
-          </label>
-        </div>
-      </div>
-
-      <!-- Key Technical Specs -->
-      <div class="section">
-        <div class="section-title">Thông số hồ sơ thiết kế</div>
-        <div class="specs-card">
-          <div class="spec-row"><span>Khối hầm (X0–X9 × Y0–Y5)</span><span>67.9m × 44.0m</span></div>
-          <div class="spec-row"><span>Khối tháp (X1–X8 × Y1–Y3)</span><span>56.4m × 27.6m</span></div>
-          <div class="spec-row"><span>Ô trống sàn Tầng 12</span><span style="color:#fbbf24;">17.2m × 12.0m (206.4 m²)</span></div>
-          <div class="spec-row"><span>Mái sảnh Canopy</span><span>Vươn 3.5m / Sảnh 5.2m</span></div>
-          <div class="spec-row"><span>Kính mặt dựng</span><span>Low-E 6+12+6 • VK3 răng cưa</span></div>
-          <div class="spec-row"><span>Chiếu sáng đề xuất</span><span>PA2 DMX512 khe nan đứng</span></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="panel-footer">
-      <button id="export-glb-btn" class="btn-primary">⬇ Xuất file 3D (.GLB)</button>
-      <button id="reset-view-btn" class="btn-secondary" title="Đặt lại góc nhìn">↺</button>
+      </details>
     </div>
   </aside>
 
-  <!-- Bottom Bar -->
+  <!-- Bottom Banner (chỉ hiện khi cắt đúng T12) -->
   <div class="bottom-bar">
     <div id="floor12-banner" class="floor12-banner">
-      <strong>Sàn Tầng 12 (+41.80m):</strong> Ô trống kết cấu <b>17.2m × 12.0m = 206.4 m²</b> tại lưới trục <b>X1–X3; Y2–Y3</b> với hệ <b>dầm biên gia cường</b> (theo Công văn VACVINA 15/12/2026).
-    </div>
-    <div class="hint-bar">
-      <span><b>Chuột trái:</b> Xoay</span>
-      <span><b>Chuột phải:</b> Kéo ngang</span>
-      <span><b>Nhấp đúp:</b> Lấy nét điểm</span>
-      <span><b>WASD / Mũi tên + Q/E:</b> Đi/Bay</span>
+      <strong>Sàn Tầng 12 (+41.80m):</strong> Ô trống <b>17.2m × 12.0m = 206.4 m²</b> (trục <b>X1–X3; Y2–Y3</b>).
     </div>
   </div>
 
-  <!-- Floating On-Screen Camera Navigation Pad -->
-  <div class="cam-nav-pad" id="cam-nav-pad" title="Giữ chuột hoặc dùng phím WASD / Mũi tên + Q/E để di chuyển camera tự do">
+  <!-- Floating On-Screen Camera Navigation Pad (chỉ hiện ở chế độ Đi/Bay) -->
+  <div class="cam-nav-pad" id="cam-nav-pad">
     <div class="dpad-grid">
       <div></div>
-      <button class="nav-btn" data-move="forward" title="Tiến tới (W / ↑)">▲</button>
+      <button class="nav-btn" data-move="forward" title="Tiến tới">▲</button>
       <div></div>
-      <button class="nav-btn" data-move="left" title="Sang trái (A / ←)">◀</button>
-      <button class="nav-btn" data-move="backward" title="Lùi lại (S / ↓)">▼</button>
-      <button class="nav-btn" data-move="right" title="Sang phải (D / →)">▶</button>
+      <button class="nav-btn" data-move="left" title="Sang trái">◀</button>
+      <button class="nav-btn" data-move="backward" title="Lùi lại">▼</button>
+      <button class="nav-btn" data-move="right" title="Sang phải">▶</button>
     </div>
     <div class="nav-col">
-      <button class="nav-btn" data-move="up" title="Bay lên (E / Space)">⬆ Lên</button>
-      <button class="nav-btn" data-move="down" title="Hạ xuống (Q / C)">⬇ Xuống</button>
+      <button class="nav-btn" data-move="up" title="Lên">⬆</button>
+      <button class="nav-btn" data-move="down" title="Xuống">⬇</button>
     </div>
     <div class="nav-col">
-      <button class="nav-btn" data-move="rotLeft" title="Xoay góc nhìn sang trái">↺ Trái</button>
-      <button class="nav-btn" data-move="rotRight" title="Xoay góc nhìn sang phải">↻ Phải</button>
+      <button class="nav-btn" data-move="rotLeft" title="Xoay trái">↺</button>
+      <button class="nav-btn" data-move="rotRight" title="Xoay phải">↻</button>
     </div>
-    <div class="cam-telemetry">
+    <div class="cam-telemetry" style="display:none;">
       <strong id="cam-mode-label">Xoay 360°</strong>
-      <span id="cam-elev-readout">Cao độ: +62.0m</span>
-      <span id="cam-dir-readout">Hướng: Đông Nam</span>
+      <span id="cam-elev-readout"></span>
+      <span id="cam-dir-readout"></span>
     </div>
   </div>
 
-  <script type="module" src="app.js?v=6"></script>
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>
