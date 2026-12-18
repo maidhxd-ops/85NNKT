@@ -1307,9 +1307,13 @@ function setupUIEvents() {
     controls.autoRotateSpeed = 0.8;
   });
 
-  // Panel collapse
+  // Panel collapse (tự động thu gọn trên màn hình điện thoại để xem full 3D)
   const panel = document.getElementById('control-panel');
   const openFab = document.getElementById('open-panel-btn');
+  if (window.innerWidth <= 768) {
+    panel.classList.add('collapsed');
+    openFab.classList.add('visible');
+  }
   document.getElementById('close-panel-btn').addEventListener('click', () => {
     panel.classList.add('collapsed');
     openFab.classList.add('visible');

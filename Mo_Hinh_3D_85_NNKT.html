@@ -662,16 +662,6 @@ input[type='range'] {
 
   <div id="canvas-container"></div>
 
-  <!-- Top Left Project Badge -->
-  <div class="top-header">
-    <div class="badge-row">
-      <span class="badge">Web 3D Tương tác</span>
-      <span class="badge warm">4 Hầm • 22 Tầng • 1 Tum</span>
-    </div>
-    <h1>Tòa nhà 85 Ngụy Như Kon Tum</h1>
-    <p>Ngã tư Ngụy Như Kon Tum – Lê Văn Thiêm • Cao độ mái +90.5m • Hầm sâu -17.0m</p>
-  </div>
-
   <!-- Toggle FAB when panel collapsed -->
   <button id="open-panel-btn" class="panel-toggle-fab">☰ Bảng điều khiển</button>
 
@@ -2372,9 +2362,13 @@ function setupUIEvents() {
     controls.autoRotateSpeed = 0.8;
   });
 
-  // Panel collapse
+  // Panel collapse (tự động thu gọn trên màn hình điện thoại để xem full 3D)
   const panel = document.getElementById('control-panel');
   const openFab = document.getElementById('open-panel-btn');
+  if (window.innerWidth <= 768) {
+    panel.classList.add('collapsed');
+    openFab.classList.add('visible');
+  }
   document.getElementById('close-panel-btn').addEventListener('click', () => {
     panel.classList.add('collapsed');
     openFab.classList.add('visible');
