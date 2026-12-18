@@ -60,20 +60,20 @@ export const DIMENSIONS = {
     depth: 44.0,
     pitElevation: -17.0,
   },
-  // Khối tháp nổi:
-  // - Khối dưới (T1-T12, +0.0m -> +45.5m): lưới X1-X8 (56.4m) x Y1-Y3 (27.6m), mặt Bắc thẳng
-  // - Khối trên (T13-T22 & Tum, +45.5m -> +90.5m): giật lùi cạnh Tây 8.4m (X1->X2) và cạnh Bắc 4.0m (Y3) tạo sân thượng T12
+  // Khối tháp nổi (chính xác theo A-3.01..A-3.04 & A-4.02..A-4.03):
+  // - Khối dưới (T1-T12, +0.0m -> +45.5m): X1-X8, mặt Bắc nhô 2.8m quá trục Y3 (-15.2)
+  // - Khối trên (T13-T22 & Tum, +45.5m -> +89.2m): giật lùi cạnh Tây 8.4m (X1->X2) và cạnh Bắc 2.8m về đúng trục Y3 (-12.4)
   tower: {
     minX: toWorldX(7.8) - 1.4,       // -28.2 (T1-T12)
     maxX: toWorldX(61.4) + 1.4,      // +28.2
-    minZ: toWorldZ(30.9) - 1.4,      // -13.8 (T1-T12)
+    minZ: toWorldZ(30.9) - 2.8,      // -15.2 (T1-T12: nhô 2800mm quá trục Y3 theo A-3.01/A-3.03)
     maxZ: toWorldZ(6.1) + 1.4,       // +13.8
     width: 56.4,
-    depth: 27.6,
+    depth: 29.0,
     chamfer: 14.0,                   // Vát góc 45° hướng Đông Nam (đường chéo ~19.8m cho vách răng cưa VK3)
     setbackFloor: 13,                // Tầng bắt đầu thu hẹp góc Tây Bắc & mặt Bắc (+45.5m)
     upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2: X1->X2)
-    upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 nằm ngay trục Y3 theo A-3.01, A-3.03 & A-2B.11)
+    upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 nằm ngay trục Y3, giật lùi đúng 2.8m theo A-3.01/A-3.03)
   },
   // Ô trống sàn tầng 12 theo Công văn 15/12/2026: X1-X3 (17.2m) x Y2-Y3 (12.0m) = 206.4 m2
   floor12Void: {
@@ -120,7 +120,7 @@ export const DIMENSIONS = {
     t1RaisedSlab: {                   // Sàn Tầng 1 nâng cốt +1.550 (KC-3.04 / A-2B.05) trên đỉnh dốc X2-X3
       minX: toWorldX(16.2),           // -18.40 (trục X2)
       maxX: toWorldX(25.0),           // -9.60  (trục X3)
-      minZ: toWorldZ(30.9) - 1.4,     // -13.80 (mép Bắc khối tháp)
+      minZ: toWorldZ(30.9) - 2.8,     // -15.20 (mép Bắc khối tháp T1-T12)
       maxZ: toWorldZ(18.9),           // -0.40  (trục Y2)
       elevation: 1.55,                // +1.550m đảm bảo thông thủy > 2.5m
     },

@@ -11,7 +11,7 @@ import {
   CAMERA_PRESETS,
   PROJECT_INFO,
   BASEMENT_SYSTEMS,
-} from './building-data.js?v=8';
+} from './building-data.js?v=9';
 
 // ============================================================================
 // 1. SCENE, CAMERA, RENDERER & CONTROLS
@@ -1490,10 +1490,10 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
     }
   }
 
-  // Mặt Bắc (-Z) theo A-3.02:
-  // - Cánh Tây (activeMinX -> X3) & Cánh Đông (X6 -> T.maxX): Vách kính hộp Low-E + lam nhôm đứng
-  // - Khoang lõi thang (X3 -> X4): Mảng tường sơn ngoại thất đặc (6) có chỉ phân tầng
-  // - Khoang WC3 & Ban công kỹ thuật (X4 -> X6): Tường đặc xen kẽ ô cửa sổ/ban công lan can kính (5)
+  // Mặt Bắc (-Z) theo chính xác A-3.02 (Mặt đứng trục X8-X1):
+  // - Cánh Tây (activeMinX -> X3) & Cánh Đông (X6 -> T.maxX): Vách kính hộp Low-E (1) + lam nhôm đứng (7)
+  // - Khoang X3 -> X4: Nửa Tây tường sơn đặc (6), sát trục X4 là dải kính lấy sáng dọc sảnh thang
+  // - Khoang X4 -> X6: Tường sơn ngoại thất đặc (6) + dãy ô ban công kỹ thuật có lan can kính cường lực (5) sát trục X6
   const northCoreMinX = toWorldX(25.0); // X3 (-9.6)
   const northCoreMidX = toWorldX(34.4); // X4 (-0.2)
   const northCoreMaxX = toWorldX(47.2); // X6 (+12.6)
@@ -1501,31 +1501,39 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
   addNorthGlassSegment(activeMinX, northCoreMinX, activeMinZ);
   addNorthGlassSegment(northCoreMaxX, T.maxX, activeMinZ);
 
-  // Mảng tường sơn ngoại thất đặc lưng lõi thang (X3-X4)
-  const solidW = northCoreMidX - northCoreMinX;
-  const solidWall = new THREE.Mesh(new THREE.BoxGeometry(solidW, h - 0.06, 0.24), materials.finStone);
-  solidWall.position.set((northCoreMinX + northCoreMidX) / 2, yMid, activeMinZ + 0.12);
-  const solidBand = new THREE.Mesh(new THREE.BoxGeometry(solidW + 0.04, 0.14, 0.28), materials.spandrel);
-  solidBand.position.set((northCoreMinX + northCoreMidX) / 2, fl.y + 0.07, activeMinZ + 0.1);
+  // Khoang X3-X4: tường đặc lưng thang máy + dải cửa kính dọc sảnh thang sát trục X4
+  const liftGlassW = 2.8;
+  const solidCoreW = (northCoreMidX - northCoreMinX) - liftGlassW;
+  const solidWall = new THREE.Mesh(new THREE.BoxGeometry(solidCoreW, h - 0.06, 0.24), materials.finStone);
+  solidWall.position.set(northCoreMinX + solidCoreW / 2, yMid, activeMinZ + 0.12);
+  const solidBand = new THREE.Mesh(new THREE.BoxGeometry(solidCoreW + 0.04, 0.16, 0.28), materials.spandrel);
+  solidBand.position.set(northCoreMinX + solidCoreW / 2, fl.y + 0.08, activeMinZ + 0.1);
   fGroup.add(solidWall, solidBand);
 
-  // Khoang X4-X6: tường đặc xen 2 dãy cửa sổ / ban công nhỏ có lan can kính cường lực (A-3.02)
+  // Dải kính dọc sảnh thang máy ngay sát trục X4 (chạy liên tục từ T2 đến Tầng Tum trên A-3.02)
+  const lobbyGlassX = northCoreMidX - liftGlassW / 2;
+  const lobbyGlass = new THREE.Mesh(new THREE.BoxGeometry(liftGlassW, glassH, 0.14), materials.glassDay);
+  lobbyGlass.position.set(lobbyGlassX, glassY, activeMinZ + 0.1);
+  const lobbySpandrel = new THREE.Mesh(new THREE.BoxGeometry(liftGlassW, spandrelH, 0.24), materials.spandrel);
+  lobbySpandrel.position.set(lobbyGlassX, fl.y + spandrelH / 2, activeMinZ + 0.08);
+  fGroup.add(lobbyGlass, lobbySpandrel);
+
+  // Khoang X4-X6: mảng tường đặc (WC3 + Server) & dãy ban công kỹ thuật lan can kính (5) sát trục X6
   const bayW = northCoreMaxX - northCoreMidX;
   const bayWall = new THREE.Mesh(new THREE.BoxGeometry(bayW, h - 0.06, 0.24), materials.finStone);
   bayWall.position.set((northCoreMidX + northCoreMaxX) / 2, yMid, activeMinZ + 0.12);
-  fGroup.add(bayWall);
+  const bayBand = new THREE.Mesh(new THREE.BoxGeometry(bayW + 0.04, 0.16, 0.28), materials.spandrel);
+  bayBand.position.set((northCoreMidX + northCoreMaxX) / 2, fl.y + 0.08, activeMinZ + 0.1);
+  fGroup.add(bayWall, bayBand);
 
-  [northCoreMidX + bayW * 0.28, northCoreMidX + bayW * 0.72].forEach((wx) => {
-    const winW = 2.6;
-    const winH = h * 0.56;
-    const winGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.28), materials.glassDay);
-    winGlass.position.set(wx, fl.y + h * 0.54, activeMinZ + 0.1);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.16, 1.05, 0.08), materials.glassRail);
-    rail.position.set(wx, fl.y + 0.65, activeMinZ - 0.08);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.24, 0.12, 0.34), materials.mullionDark);
-    sill.position.set(wx, fl.y + 0.18, activeMinZ + 0.04);
-    fGroup.add(winGlass, rail, sill);
-  });
+  // Ô ban công kỹ thuật + lan can kính cường lực sát trục X6 (chính xác vị trí trên A-3.02 & A-2B.09/11)
+  const balX = northCoreMaxX - 2.0;
+  const balW = 2.6;
+  const balGlass = new THREE.Mesh(new THREE.BoxGeometry(balW, h * 0.62, 0.28), materials.glassDay);
+  balGlass.position.set(balX, fl.y + h * 0.56, activeMinZ + 0.1);
+  const balRail = new THREE.Mesh(new THREE.BoxGeometry(balW + 0.16, 1.08, 0.08), materials.glassRail);
+  balRail.position.set(balX, fl.y + 0.66, activeMinZ - 0.08);
+  fGroup.add(balGlass, balRail);
 
   // Mặt Tây (-X): đặt tại -28.2 (T2-T12) hoặc giật lùi 8.4m vào -19.8 (T13-T22)
   const westCz = (activeMinZ + T.maxZ) / 2;
@@ -1600,34 +1608,28 @@ function buildZigzagCornerFloor(fGroup, yBottom, h, floorIdx) {
 }
 
 function buildRoofAndTum(sGroup, fGroup, fl) {
-  // Mái chính & tường parapet (+84.7m -> +86.0m) + Khối Tầng Tum nằm gọn trên cụm lõi thang X3-X6 (A-3.01..04)
-  const parapetH = 1.4;
-  const roofY = fl.y + fl.height; // 89.2m
+  // Tầng Tum (+84.7m -> +89.2m, cao 4.5m) & Mái kỹ thuật (+89.2m -> +90.5m, cao 1.3m) theo chính xác A-3.01..A-3.04 & A-4.02
+  const roofY = fl.y + fl.height; // +89.2m
 
-  // Tường parapet bao quanh mái T22
-  const outerParapet = extrudeHorizontalSlab(createFloorFootprintShape(true, 0, false), parapetH, fl.y, materials.finStone);
-  fGroup.add(outerParapet);
+  // 1. Vành kiến trúc Tầng Tum chạy theo đúng biên khối trên T13-T22 (X2-X8 x Y1-Y3) lên tới +89.2m (khớp A-3.01..A-3.04)
+  buildStandardFloorFacade(fGroup, fl, FLOORS.length - 1, true);
 
-  // Khối Tầng Tum kỹ thuật thang máy nằm gọn phía trên lõi thang X3-X6 x Y2-Y3 (theo A-3.01..04)
-  const tumMinX = toWorldX(25.0); // X3
-  const tumMaxX = toWorldX(47.2); // X6
-  const tumMinZ = toWorldZ(30.9); // Y3
-  const tumMaxZ = toWorldZ(18.9); // Y2
-  const tumW = tumMaxX - tumMinX;
-  const tumD = tumMaxZ - tumMinZ;
-  const tumCx = (tumMinX + tumMaxX) / 2;
-  const tumCz = (tumMinZ + tumMaxZ) / 2;
+  // Sàn mái chính tại +89.2m
+  const mainRoofSlab = extrudeHorizontalSlab(createFloorFootprintShape(true, 0, false), 0.35, roofY - 0.35, materials.concreteSlab);
+  sGroup.add(mainRoofSlab);
 
-  const tumBox = new THREE.Mesh(new THREE.BoxGeometry(tumW, fl.height, tumD), materials.finStone);
-  tumBox.position.set(tumCx, fl.y + fl.height / 2, tumCz);
-  tumBox.castShadow = true;
-  tumBox.receiveShadow = true;
-  const tumCap = new THREE.Mesh(new THREE.BoxGeometry(tumW + 0.5, 0.45, tumD + 0.5), materials.spandrel);
-  tumCap.position.set(tumCx, roofY + 0.22, tumCz);
-  fGroup.add(tumBox, tumCap);
-
-  // Sawtooth glass crown ở góc vát Đông Nam
-  buildZigzagCornerFloor(fGroup, fl.y, parapetH + 0.4, 26);
+  // 2. Khối mái kỹ thuật lõi thang (KTTM) nhô thêm 1.3m (+89.2m -> +90.5m) ở khoang X3-X6 x Y2-Y3 (theo A-3.02, A-3.04 & A-4.02)
+  const kttmMinX = toWorldX(25.0); // X3
+  const kttmMaxX = toWorldX(47.2); // X6
+  const kttmMinZ = toWorldZ(30.9); // Y3
+  const kttmMaxZ = toWorldZ(18.9); // Y2
+  const kttmW = kttmMaxX - kttmMinX;
+  const kttmD = kttmMaxZ - kttmMinZ;
+  const kttmH = 1.3;
+  const kttmBox = new THREE.Mesh(new THREE.BoxGeometry(kttmW, kttmH, kttmD), materials.finStone);
+  kttmBox.position.set((kttmMinX + kttmMaxX) / 2, roofY + kttmH / 2, (kttmMinZ + kttmMaxZ) / 2);
+  kttmBox.castShadow = true;
+  fGroup.add(kttmBox);
 }
 
 // ============================================================================
