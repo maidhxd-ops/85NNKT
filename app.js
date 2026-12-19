@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   GRID_X,
   GRID_Y,
@@ -11,7 +12,7 @@ import {
   CAMERA_PRESETS,
   PROJECT_INFO,
   BASEMENT_SYSTEMS,
-} from './building-data.js?v=15';
+} from './building-data.js?v=17';
 
 // ============================================================================
 // 1. SCENE, CAMERA, RENDERER & CONTROLS
@@ -26,12 +27,18 @@ camera.position.set(98, 62, 104);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.12;
 container.appendChild(renderer.domElement);
+
+// Phản chiếu môi trường thực tế (PMREM RoomEnvironment) giúp kính, inox vàng đồng & sơn xe bóng mượt như thật
+const pmremGen = new THREE.PMREMGenerator(renderer);
+scene.environment = pmremGen.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.65;
+pmremGen.dispose();
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -50,7 +57,7 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
 sunLight.position.set(95, 130, 85);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.near = 20;
 sunLight.shadow.camera.far = 360;
 const d = 110;
@@ -230,6 +237,12 @@ const materials = {
   wcPartition: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.1 }),
   wcCounter: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.25, metalness: 0.2 }),
   wcTileFloor: new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.5, metalness: 0.05 }),
+  // Vật liệu hệ thống đường ống Cơ điện (MEP) chuẩn màu BIM theo Đ-1.04, N-101, N-200, FA-01
+  mepFireRed: new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.45 }),
+  mepWaterBlue: new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.35 }),
+  mepDrainGreen: new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.4, metalness: 0.25 }),
+  mepElecAmber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.65 }),
+  mepHvacSilver: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.38, metalness: 0.72 }),
   // Vật liệu Inox Vàng Đồng (Brushed Brass / Gold) & Kính cường lực trong cho Cửa Sảnh Tầng 1 "X TOWER"
   brassGold: new THREE.MeshStandardMaterial({
     color: 0xd4af37,
@@ -244,10 +257,10 @@ const materials = {
   lobbyDoorGlass: new THREE.MeshPhysicalMaterial({
     color: 0xdbeafe,
     roughness: 0.06,
-    metalness: 0.12,
-    transmission: 0.55,
+    metalness: 0.25,
+    clearcoat: 1.0,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.45,
     reflectivity: 0.9,
   }),
 
@@ -318,6 +331,8 @@ buildingRoot.add(floor12HighlightGroup);
 // Per-floor groups (index matches FLOORS array) for exact slicing
 const floorStructureGroups = [];
 const floorFacadeGroups = [];
+const floorMepGroups = [];
+let showMep = true;
 
 // ============================================================================
 // 5. HELPER: CHAMFERED TOWER FOOTPRINT SHAPE (LOWER T1-T12 WITH U-NOTCH & UPPER T13+ SETBACK)
@@ -596,6 +611,8 @@ function createBasementLabel(text, accentHex = '#38bdf8') {
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(9.2, 1.75, 1);
   sprite.renderOrder = 20;
+  sprite.userData.isFloorLabel = true;
+  sprite.visible = false; // Mặc định ẩn; chỉ hiện khi người dùng chuyển đến đúng tầng chứa cấu kiện này
   return sprite;
 }
 
@@ -1210,29 +1227,171 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
 }
 
 
+// Bộ dựng mô hình Ô TÔ & XE MÁY 3D khí động học mượt mà (bo cạnh bevel, sơn bóng clearcoat, lazang bạc, đèn LED — không còn khối hộp Lego!)
+const realisticVehicleCache = { ready: false };
+function initRealisticVehicleAssets() {
+  if (realisticVehicleCache.ready) return;
+  realisticVehicleCache.ready = true;
+
+  // 1. Biên dạng sườn xe Sedan/SUV hiện đại vuốt cong mượt (chiều dài ~4.3m, rộng ~1.82m)
+  const carProfile = new THREE.Shape();
+  carProfile.moveTo(-2.12, 0.32);
+  carProfile.lineTo(-2.15, 0.72);
+  carProfile.quadraticCurveTo(-2.05, 0.96, -1.70, 1.00);
+  carProfile.lineTo(-1.05, 1.44);
+  carProfile.quadraticCurveTo(-0.20, 1.52, 0.55, 1.44);
+  carProfile.lineTo(1.18, 1.02);
+  carProfile.quadraticCurveTo(1.85, 0.96, 2.12, 0.76);
+  carProfile.quadraticCurveTo(2.20, 0.52, 2.08, 0.32);
+  carProfile.closePath();
+
+  const carBodyGeo = new THREE.ExtrudeGeometry(carProfile, {
+    depth: 1.58,
+    bevelEnabled: true,
+    bevelThickness: 0.11,
+    bevelSize: 0.07,
+    bevelSegments: 3,
+  });
+  carBodyGeo.translate(0, 0, -0.79);
+  carBodyGeo.rotateY(-Math.PI / 2);
+
+  // Kính cabin đen bóng ôm khít thân trên xe
+  const glassProfile = new THREE.Shape();
+  glassProfile.moveTo(-1.42, 0.96);
+  glassProfile.lineTo(-0.98, 1.38);
+  glassProfile.quadraticCurveTo(-0.20, 1.45, 0.50, 1.38);
+  glassProfile.lineTo(1.06, 0.96);
+  glassProfile.closePath();
+  const carGlassGeo = new THREE.ExtrudeGeometry(glassProfile, {
+    depth: 1.50,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.03,
+    bevelSegments: 2,
+  });
+  carGlassGeo.translate(0, 0, -0.75);
+  carGlassGeo.rotateY(-Math.PI / 2);
+
+  const tireGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.23, 16);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.20, 0.20, 0.25, 12);
+  rimGeo.rotateZ(Math.PI / 2);
+
+  // 2. Biên dạng sườn XE MÁY tay ga hiện đại (dáng SH/Vespa bo mượt)
+  const bikeProfile = new THREE.Shape();
+  bikeProfile.moveTo(-0.78, 0.42);
+  bikeProfile.quadraticCurveTo(-0.55, 0.80, -0.05, 0.78);
+  bikeProfile.lineTo(0.18, 0.46);
+  bikeProfile.lineTo(0.42, 0.48);
+  bikeProfile.quadraticCurveTo(0.58, 0.92, 0.46, 1.08);
+  bikeProfile.lineTo(0.62, 1.04);
+  bikeProfile.quadraticCurveTo(0.76, 0.74, 0.62, 0.42);
+  bikeProfile.closePath();
+  const bikeBodyGeo = new THREE.ExtrudeGeometry(bikeProfile, {
+    depth: 0.30,
+    bevelEnabled: true,
+    bevelThickness: 0.06,
+    bevelSize: 0.04,
+    bevelSegments: 2,
+  });
+  bikeBodyGeo.translate(0, 0, -0.15);
+  bikeBodyGeo.rotateY(-Math.PI / 2);
+
+  const bikeWheelGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.10, 14);
+  bikeWheelGeo.rotateZ(Math.PI / 2);
+  const bikeRimGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.11, 10);
+  bikeRimGeo.rotateZ(Math.PI / 2);
+
+  realisticVehicleCache.carBodyGeo = carBodyGeo;
+  realisticVehicleCache.carGlassGeo = carGlassGeo;
+  realisticVehicleCache.tireGeo = tireGeo;
+  realisticVehicleCache.rimGeo = rimGeo;
+  realisticVehicleCache.bikeBodyGeo = bikeBodyGeo;
+  realisticVehicleCache.bikeWheelGeo = bikeWheelGeo;
+  realisticVehicleCache.bikeRimGeo = bikeRimGeo;
+  realisticVehicleCache.tireMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.05 });
+  realisticVehicleCache.rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.88 });
+  realisticVehicleCache.glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.3, clearcoat: 1.0 });
+  realisticVehicleCache.headMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+  realisticVehicleCache.tailMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  realisticVehicleCache.seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
+  realisticVehicleCache.carPaintMats = [0xf8fafc, 0xcbd5e1, 0x334155, 0x1e3a8a, 0x0f172a, 0x991b1b, 0x475569].map(
+    (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.22, metalness: 0.45, clearcoat: 1.0, clearcoatRoughness: 0.12 })
+  );
+  realisticVehicleCache.bikePaintMats = [0xdc2626, 0x2563eb, 0xf8fafc, 0x1e293b, 0x059669, 0xd97706].map(
+    (c) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.25, metalness: 0.4, clearcoat: 0.9 })
+  );
+}
+
+function createRealisticCarMesh(paintMat) {
+  initRealisticVehicleAssets();
+  const v = realisticVehicleCache;
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(v.carBodyGeo, paintMat);
+  const glass = new THREE.Mesh(v.carGlassGeo, v.glassMat);
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.22, 0.06), v.tireMat);
+  grille.position.set(0, 0.56, 2.15);
+  const headL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.06), v.headMat);
+  headL.position.set(-0.62, 0.68, 2.12);
+  const headR = headL.clone();
+  headR.position.x = 0.62;
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.10, 0.06), v.tailMat);
+  tailBar.position.set(0, 0.76, -2.14);
+  const mirL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, 0.12), paintMat);
+  mirL.position.set(-0.94, 1.02, 0.65);
+  const mirR = mirL.clone();
+  mirR.position.x = 0.94;
+  g.add(body, glass, grille, headL, headR, tailBar, mirL, mirR);
+
+  [[-0.86, 1.32], [0.86, 1.32], [-0.86, -1.28], [0.86, -1.28]].forEach(([wx, wz]) => {
+    const tire = new THREE.Mesh(v.tireGeo, v.tireMat);
+    tire.position.set(wx, 0.32, wz);
+    const rim = new THREE.Mesh(v.rimGeo, v.rimMat);
+    rim.position.set(wx, 0.32, wz);
+    g.add(tire, rim);
+  });
+  return g;
+}
+
+function createRealisticMotorbikeMesh(paintMat) {
+  initRealisticVehicleAssets();
+  const v = realisticVehicleCache;
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(v.bikeBodyGeo, paintMat);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.72), v.seatMat);
+  seat.position.set(0, 0.80, -0.32);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.68, 8), v.rimMat);
+  handle.rotation.z = Math.PI / 2;
+  handle.position.set(0, 1.06, 0.44);
+  const headLight = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), v.headMat);
+  headLight.position.set(0, 1.02, 0.58);
+  const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.06), v.tailMat);
+  tailLight.position.set(0, 0.74, -0.78);
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.55, 8), v.rimMat);
+  exhaust.rotation.x = Math.PI / 2 - 0.18;
+  exhaust.position.set(0.22, 0.34, -0.45);
+  g.add(body, seat, handle, headLight, tailLight, exhaust);
+
+  [0.54, -0.52].forEach((wz) => {
+    const tire = new THREE.Mesh(v.bikeWheelGeo, v.tireMat);
+    tire.position.set(0, 0.25, wz);
+    const rim = new THREE.Mesh(v.bikeRimGeo, v.rimMat);
+    rim.position.set(0, 0.25, wz);
+    g.add(tire, rim);
+  });
+  return g;
+}
+
 // Dựng hệ bãi đỗ Ô TÔ (Hầm B2, B3, B4) & KHU ĐỖ XE MÁY 2 BÁNH (Hầm B2) theo chính xác A-2B.01, A-2B.02, A-2B.03
 function buildBasementParking(fl, fGroup) {
-  if (fl.id === 'B1') return; // Hầm 1 là TMDV & phòng kỹ thuật (A-2B.04)
+  if (fl.id === 'B1') return;
+  initRealisticVehicleAssets();
+  const v = realisticVehicleCache;
 
   const y = fl.y + 0.02;
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
   const stopperMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
-  const cabinGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.15, metalness: 0.7 });
-  const carPalette = [0xf1f5f9, 0x94a3b8, 0x334155, 0x1e3a8a, 0x475569, 0xdbeafe, 0x7f1d1d];
-  const bikePalette = [0xdc2626, 0x2563eb, 0xf8fafc, 0x1e293b, 0x16a34a, 0xeab308];
-
-  // Shared geometries để dựng hàng trăm ô đỗ & xe cực nhẹ, mượt 60fps
-  const carBodyGeo = new THREE.BoxGeometry(1.78, 0.56, 4.15);
-  const carCabGeo = new THREE.BoxGeometry(1.52, 0.48, 2.05);
-  const carWheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.2, 8);
-  carWheelGeo.rotateZ(Math.PI / 2);
   const stopperGeo = new THREE.BoxGeometry(1.6, 0.11, 0.16);
-
-  const bikeBodyGeo = new THREE.BoxGeometry(0.42, 0.52, 1.55);
-  const bikeHandleGeo = new THREE.BoxGeometry(0.68, 0.06, 0.08);
-  const bikeWheelGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.1, 8);
-  bikeWheelGeo.rotateZ(Math.PI / 2);
 
   let seed = fl.id === 'B4' ? 11 : fl.id === 'B3' ? 23 : 37;
   function nextRand() {
@@ -1240,7 +1399,6 @@ function buildBasementParking(fl, fGroup) {
     return seed / 233280;
   }
 
-  // Vẽ 1 ô đỗ ô tô (2.5m x 5.2m) + cục chặn bánh + xe ô tô 3D (xác suất ~65% có xe đậu)
   function addCarBay(gx, gy, rotY, forceCar = null) {
     const cx = toWorldX(gx);
     const cz = toWorldZ(gy);
@@ -1248,7 +1406,6 @@ function buildBasementParking(fl, fGroup) {
     bay.position.set(cx, y, cz);
     bay.rotation.y = rotY;
 
-    // 2 vạch sơn biên trắng + vạch đầu ô + cục chặn bánh cao su vàng
     const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.015, 5.0), lineMat);
     sideL.position.set(-1.25, 0, 0);
     const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.015, 5.0), lineMat);
@@ -1259,58 +1416,32 @@ function buildBasementParking(fl, fGroup) {
     stop.position.set(0, 0.055, -1.85);
     bay.add(sideL, sideR, backL, stop);
 
-    const hasCar = forceCar !== null ? forceCar : nextRand() < 0.62;
+    const hasCar = forceCar !== null ? forceCar : nextRand() < 0.55;
     if (hasCar) {
-      const cColor = carPalette[Math.floor(nextRand() * carPalette.length)];
-      const bodyMat = new THREE.MeshStandardMaterial({ color: cColor, roughness: 0.35, metalness: 0.55 });
-      const body = new THREE.Mesh(carBodyGeo, bodyMat);
-      body.position.y = 0.52;
-      const cab = new THREE.Mesh(carCabGeo, cabinGlassMat);
-      cab.position.set(0, 0.98, -0.15);
-      bay.add(body, cab);
-      [[-0.86, 1.25], [0.86, 1.25], [-0.86, -1.25], [0.86, -1.25]].forEach(([wx, wz]) => {
-        const w = new THREE.Mesh(carWheelGeo, wheelMat);
-        w.position.set(wx, 0.28, wz);
-        bay.add(w);
-      });
+      const pMat = v.carPaintMats[Math.floor(nextRand() * v.carPaintMats.length)];
+      bay.add(createRealisticCarMesh(pMat));
     }
     fGroup.add(bay);
   }
 
-  // Vẽ dãy đỗ ô tô dọc theo phương X hoặc Y
   function addCarRowX(gxStart, gxEnd, gy, rotY, step = 2.65) {
-    for (let gx = gxStart; gx <= gxEnd; gx += step) {
-      addCarBay(gx, gy, rotY);
-    }
+    for (let gx = gxStart; gx <= gxEnd; gx += step) addCarBay(gx, gy, rotY);
   }
   function addCarRowY(gx, gyStart, gyEnd, rotY, step = 2.65) {
-    for (let gy = gyStart; gy <= gyEnd; gy += step) {
-      addCarBay(gx, gy, rotY);
-    }
+    for (let gy = gyStart; gy <= gyEnd; gy += step) addCarBay(gx, gy, rotY);
   }
 
   if (fl.id === 'B4' || fl.id === 'B3') {
-    // 1. Dãy ô tô dọc tường vây Bắc (Y4-Y5, X1->X8) — 18 chỗ (A-2B.01 & A-2B.02)
     addCarRowX(10.0, 58.0, 41.0, 0, 2.75);
-    // 2. Dãy ô tô dọc phía Nam lõi thang (X3.5->X7, Y1-Y2) — 8 chỗ
     addCarRowX(31.0, 52.5, 16.0, Math.PI, 2.75);
-    // 3. Dãy ô tô cụm giữa Đông lõi thang (X6-X7, Y2-Y3) — 4 chỗ quay ngang
     addCarRowY(50.2, 20.5, 29.0, -Math.PI / 2, 2.75);
-    // 4. Dãy ô tô dọc biên Đông (X8-X9, Y1.5-Y3.5) — 6 chỗ quay ngang
     addCarRowY(63.2, 11.5, 27.5, Math.PI / 2, 2.75);
-    // 5. Dãy ô tô phía Tây đường dốc (X1-X2, Y2.5-Y3) — 3 chỗ
     addCarRowX(10.0, 15.2, 28.2, 0, 2.6);
-    // 6. Riêng Hầm B4 (A-2B.01): dãy ô tô dọc biên Nam (Y0-Y1, X1->X7) — 16 chỗ (vì bể XLNT nằm từ B3 trở lên)
-    if (fl.id === 'B4') {
-      addCarRowX(10.0, 54.0, 3.2, Math.PI, 2.75);
-    }
+    if (fl.id === 'B4') addCarRowX(10.0, 54.0, 3.2, Math.PI, 2.75);
   } else if (fl.id === 'B2') {
-    // Hầm B2 (A-2B.03):
-    // 1. Vùng đỗ Ô TÔ phía Nam lõi thang & Tây đường dốc
     addCarRowX(31.0, 44.5, 16.0, Math.PI, 2.75);
     addCarRowX(10.0, 15.2, 28.2, 0, 2.6);
 
-    // 2. KHU ĐỂ XE 2 BÁNH (XE MÁY) rộng lớn phía Đông lõi thang (X5.5-X8.5, Y1.5-Y3, gx: 45.5..64.5, gy: 10.5..30.0)
     const zoneMinX = toWorldX(45.5), zoneMaxX = toWorldX(64.5);
     const zoneMinZ = toWorldZ(30.0), zoneMaxZ = toWorldZ(10.5);
     const zw = zoneMaxX - zoneMinX;
@@ -1318,42 +1449,28 @@ function buildBasementParking(fl, fGroup) {
     const zcx = (zoneMinX + zoneMaxX) / 2;
     const zcz = (zoneMinZ + zoneMaxZ) / 2;
 
-    // Sơn nền epoxy xanh nhạt khu vực đỗ xe máy + viền vàng
     const epoxyMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7, transparent: true, opacity: 0.32 });
     const epoxyFloor = new THREE.Mesh(new THREE.BoxGeometry(zw, 0.02, zd), epoxyMat);
     epoxyFloor.position.set(zcx, y, zcz);
     fGroup.add(epoxyFloor);
 
-    // 4 dãy hàng đỗ xe máy song song theo phương Đông-Tây (cách nhau lối đi 2.4m)
     const rowGYs = [12.5, 17.5, 22.5, 27.5];
     rowGYs.forEach((rgy) => {
       const rz = toWorldZ(rgy);
-      // Vạch kẻ đường biên hàng xe máy
       const rowLine = new THREE.Mesh(new THREE.BoxGeometry(zw - 1.2, 0.015, 0.07), lineMat);
       rowLine.position.set(zcx, y + 0.01, rz);
       fGroup.add(rowLine);
 
-      // Dựng 2 dãy xe máy đấu đầu dọc 2 bên vạch kẻ (mỗi hàng ~14-16 xe)
-      for (let gx = 46.8; gx <= 63.4; gx += 1.05) {
-        if (nextRand() > 0.72) continue; // Chừa khoảng trống tự nhiên
+      for (let gx = 46.8; gx <= 63.4; gx += 1.25) {
+        if (nextRand() > 0.65) continue;
         const bx = toWorldX(gx);
         [-1, 1].forEach((side) => {
-          if (nextRand() > 0.75) return;
-          const bGroup = new THREE.Group();
-          bGroup.position.set(bx, y + 0.02, rz + side * 0.95);
-          bGroup.rotation.y = side === 1 ? 0 : Math.PI;
-          const bCol = bikePalette[Math.floor(nextRand() * bikePalette.length)];
-          const bMat = new THREE.MeshStandardMaterial({ color: bCol, roughness: 0.4, metalness: 0.45 });
-          const body = new THREE.Mesh(bikeBodyGeo, bMat);
-          body.position.y = 0.54;
-          const handle = new THREE.Mesh(bikeHandleGeo, wheelMat);
-          handle.position.set(0, 0.96, 0.48);
-          const wF = new THREE.Mesh(bikeWheelGeo, wheelMat);
-          wF.position.set(0, 0.24, 0.52);
-          const wB = new THREE.Mesh(bikeWheelGeo, wheelMat);
-          wB.position.set(0, 0.24, -0.52);
-          bGroup.add(body, handle, wF, wB);
-          fGroup.add(bGroup);
+          if (nextRand() > 0.68) return;
+          const pMat = v.bikePaintMats[Math.floor(nextRand() * v.bikePaintMats.length)];
+          const bike = createRealisticMotorbikeMesh(pMat);
+          bike.position.set(bx, y + 0.02, rz + side * 0.95);
+          bike.rotation.y = side === 1 ? 0 : Math.PI;
+          fGroup.add(bike);
         });
       }
     });
@@ -1362,6 +1479,111 @@ function buildBasementParking(fl, fGroup) {
     bikeLbl.position.set(zcx, fl.y + 3.4, zcz);
     fGroup.add(bikeLbl);
   }
+}
+
+// Dựng mạng lưới đường ống Cơ điện MEP & PCCC 3D cho từng tầng theo hồ sơ BVTC (Đ-1.04, N-101, N-200, FA-01):
+// - ĐỎ: PCCC Sprinkler & Vách tường DN150 (từ Bể PCCC 270m³ -> P. Bơm PCCC -> trục đứng & vòng trần hầm/tầng)
+// - XANH DƯƠNG: Cấp nước lạnh DN100/DN75 (từ Bể nước thô 350m³ -> P. Bơm -> Bể tinh 100m³ -> trục đứng CTN -> Bể mái 80m³ + 20m³)
+// - XANH LÁ: Thoát nước thải DN150 (trục đứng WC -> gom về Bể XLNT 260m³/ng.đ)
+// - VÀNG CAM: Điện Busway 1000A/800A & Máng cáp (Trạm biến áp khô / Máy phát -> P. Hạ thế LV -> trục đứng CTĐ+ĐN)
+// - BẠC: Ống gió HVAC cấp/thải (từ TG1, TG2, TG5 chạy dọc trần hầm & trục đứng tăng áp/hút khói)
+function buildFloorMEP(fl, targetGroup) {
+  const mGroup = new THREE.Group();
+  mGroup.name = `MEP_${fl.id}`;
+  const ceilY = fl.y + fl.height - 0.38;
+  const h = fl.height;
+
+  function addPipe(gx1, gy1, y1, gx2, gy2, y2, radius, mat) {
+    const p1 = new THREE.Vector3(toWorldX(gx1), y1, toWorldZ(gy1));
+    const p2 = new THREE.Vector3(toWorldX(gx2), y2, toWorldZ(gy2));
+    const dist = p1.distanceTo(p2);
+    if (dist < 0.05) return;
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, dist, 8), mat);
+    mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
+    mGroup.add(mesh);
+  }
+
+  function addDuct(gx1, gy1, y1, gx2, gy2, y2, w, dh, mat) {
+    const p1 = new THREE.Vector3(toWorldX(gx1), y1, toWorldZ(gy1));
+    const p2 = new THREE.Vector3(toWorldX(gx2), y2, toWorldZ(gy2));
+    const dist = p1.distanceTo(p2);
+    if (dist < 0.05) return;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, dh, dist), mat);
+    mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+    mesh.lookAt(p2);
+    mGroup.add(mesh);
+  }
+
+  // 1. HỆ TRỤC ĐỨNG KỸ THUẬT (RISERS) XUYÊN SUỐT TỪ HẦM B4 LÊN ĐẾN TẦNG TUM
+  // Trục PCCC (2 ống đứng DN150: cạnh TMPC & cạnh TH2)
+  addPipe(28.3, 25.3, fl.y, 28.3, 25.3, fl.y + h, 0.11, materials.mepFireRed);
+  addPipe(42.8, 23.2, fl.y, 42.8, 23.2, fl.y + h, 0.11, materials.mepFireRed);
+  // Trục Cấp nước lạnh CNB1/CN1 (DN100 & DN75 trong hộp kỹ thuật CTN)
+  addPipe(43.8, 24.4, fl.y, 43.8, 24.4, fl.y + h, 0.09, materials.mepWaterBlue);
+  addPipe(43.5, 24.4, fl.y, 43.5, 24.4, fl.y + h, 0.075, materials.mepWaterBlue);
+  // Trục Thoát nước thải & thoát nước mưa (DN150 trong hộp CTN)
+  addPipe(44.2, 24.8, fl.y, 44.2, 24.8, fl.y + h, 0.10, materials.mepDrainGreen);
+  // Trục Điện Busway BW1-800A & Thang cáp đứng (trong hộp CTĐ+ĐN)
+  addDuct(43.3, 21.6, fl.y, 43.3, 21.6, fl.y + h, 0.36, 0.18, materials.mepElecAmber);
+  // Trục Ống gió tăng áp cầu thang TAKE & Hút khói hành lang
+  addDuct(41.2, 24.4, fl.y, 41.2, 24.4, fl.y + h, 0.65, 0.55, materials.mepHvacSilver);
+
+  if (fl.zone === 'basement') {
+    // 2. TUYẾN ỐNG NGANG DƯỚI TRẦN CÁC TẦNG HẦM (B1-B4)
+    // Tuyến PCCC vòng kín đỏ chạy dọc 2 hành lang Bắc (gy=34.5) & Nam (gy=11.0)
+    addPipe(10.0, 34.5, ceilY, 62.0, 34.5, ceilY, 0.10, materials.mepFireRed);
+    addPipe(10.0, 11.0, ceilY, 62.0, 11.0, ceilY, 0.10, materials.mepFireRed);
+    addPipe(28.3, 11.0, ceilY, 28.3, 34.5, ceilY, 0.09, materials.mepFireRed);
+    addPipe(56.0, 11.0, ceilY, 56.0, 34.5, ceilY, 0.09, materials.mepFireRed);
+
+    // Tuyến Ống gió hút khói & cấp gió tươi hộp chữ nhật bạc từ TG2 (Tây Bắc), TG1 (Tây Nam) & TG5 (Đông Bắc)
+    addDuct(4.0, 36.5, ceilY - 0.15, 64.0, 36.5, ceilY - 0.15, 0.85, 0.40, materials.mepHvacSilver);
+    addDuct(4.0, 8.5, ceilY - 0.15, 58.0, 8.5, ceilY - 0.15, 0.80, 0.38, materials.mepHvacSilver);
+
+    // Máng cáp điện vàng chạy dọc trần kết nối vào trục đứng CTĐ+ĐN
+    addDuct(25.0, 35.5, ceilY + 0.08, 56.0, 35.5, ceilY + 0.08, 0.45, 0.10, materials.mepElecAmber);
+    addDuct(43.3, 21.6, ceilY + 0.08, 43.3, 35.5, ceilY + 0.08, 0.45, 0.10, materials.mepElecAmber);
+
+    if (fl.id === 'B1') {
+      // Hầm 1: Busway 1000A nối từ Trạm Biến Áp Khô (gx=55) & Máy Phát G1-G2 (gx=31) vào P. Hạ Thế LV (gx=44)
+      addDuct(55.0, 38.5, ceilY - 0.35, 44.0, 38.5, ceilY - 0.35, 0.42, 0.24, materials.mepElecAmber);
+      addDuct(31.0, 38.5, ceilY - 0.35, 44.0, 38.5, ceilY - 0.35, 0.42, 0.24, materials.mepElecAmber);
+      // Ống PCCC chính từ P. Bơm PCCC (gx=16, gy=40) nối thẳng vào trục đứng
+      addPipe(16.0, 40.0, ceilY - 0.2, 28.3, 34.5, ceilY, 0.13, materials.mepFireRed);
+    }
+    if (fl.id === 'B2') {
+      // Hầm 2: Tuyến Cấp nước từ Bể nước thô 350m³ -> P. Bơm (gx=56.8) -> Bể tinh 100m³ -> Trục đứng CTN
+      addPipe(44.0, 36.0, ceilY - 0.2, 56.8, 36.0, ceilY - 0.2, 0.11, materials.mepWaterBlue);
+      addPipe(56.8, 36.0, ceilY - 0.2, 62.0, 36.0, ceilY - 0.2, 0.10, materials.mepWaterBlue);
+      addPipe(56.8, 36.0, ceilY - 0.1, 43.8, 24.4, ceilY - 0.1, 0.11, materials.mepWaterBlue);
+    }
+    if (fl.id === 'B2' || fl.id === 'B3') {
+      // Hầm 2-3: Tuyến thoát nước thải gom từ trục CTN (gx=44.2, gy=24.8) chạy dọc về Bể XLNT 260m³ phía Nam (gy=4.5)
+      addPipe(44.2, 24.8, ceilY - 0.25, 44.2, 4.5, ceilY - 0.25, 0.12, materials.mepDrainGreen);
+      addPipe(12.0, 4.5, ceilY - 0.25, 48.0, 4.5, ceilY - 0.25, 0.12, materials.mepDrainGreen);
+    }
+  } else if (fl.id === 'TUM') {
+    // 3. TẦNG TUM (N-101): Bể nước mái sinh hoạt 80m³ + Bể nước mái khách sạn 20m³ + bơm tăng áp mái
+    const tank80 = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.4, 4.8), materials.mepWaterBlue);
+    tank80.position.set(toWorldX(42.0), fl.y + 1.4, toWorldZ(27.5));
+    const tank20 = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.2, 3.2), materials.mepWaterBlue);
+    tank20.position.set(toWorldX(42.0), fl.y + 1.3, toWorldZ(21.8));
+    mGroup.add(tank80, tank20);
+    addPipe(43.8, 24.4, fl.y + 0.5, 42.0, 27.5, fl.y + 2.2, 0.11, materials.mepWaterBlue);
+  } else {
+    // 4. CÁC TẦNG NỔI (T1-T22): Tuyến ống nhánh PCCC đỏ, Máng cáp vàng & Ống gió bạc chạy dọc hành lang trục Y2
+    const minGX = isUpperTowerFloor(fl) ? 18.0 : 10.5;
+    addPipe(minGX, 17.5, ceilY, 58.0, 17.5, ceilY, 0.065, materials.mepFireRed);
+    addDuct(minGX, 18.2, ceilY, 56.0, 18.2, ceilY, 0.30, 0.08, materials.mepElecAmber);
+    addDuct(minGX + 2.0, 16.5, ceilY - 0.08, 56.0, 16.5, ceilY - 0.08, 0.52, 0.28, materials.mepHvacSilver);
+    // Nhánh cấp & thoát nước nối từ trục CTN vào khu WC3
+    addPipe(43.8, 24.4, ceilY - 0.15, 40.5, 27.5, ceilY - 0.15, 0.06, materials.mepWaterBlue);
+    addPipe(44.2, 24.8, fl.y + 0.12, 40.5, 27.5, fl.y + 0.12, 0.075, materials.mepDrainGreen);
+  }
+
+  targetGroup.add(mGroup);
+  return mGroup;
 }
 
 function buildBasements() {
@@ -1426,6 +1648,9 @@ function buildBasements() {
 
     // Dựng chi tiết hệ bể (PCCC, Nước thô, Nước tinh, XLNT), trạm biến áp, máy phát, bơm & lõi thang máy hầm
     buildBasementCoreAndTechnical(fl, fGroup);
+
+    // Mạng lưới đường ống MEP & PCCC tầng hầm (Đ-1.04, N-101, FA-01)
+    floorMepGroups[idx] = buildFloorMEP(fl, fGroup);
 
     // Đường dốc 2 làn DD1 chuẩn theo KT & KC cho từng tầng hầm
     if (fl.id === 'B1') {
@@ -1704,6 +1929,9 @@ function buildTowerAndFacades() {
 
     // 2. Cụm Lõi Thang Máy chi tiết (TMPC + P1-P4 + Sảnh + P5-P9 + Cửa inox + Cabin + Phòng máy Tum theo A-5.02..A-5.04)
     buildDetailedElevatorCore(sGroup, fl, isTum);
+
+    // 2b. Hệ thống đường ống MEP & PCCC từng tầng (Điện, Nước, PCCC, Thông gió + Bể mái 80m³/20m³)
+    floorMepGroups[idx] = buildFloorMEP(fl, sGroup);
 
     // 3. Structural Columns
     if (!isTum) {
@@ -2802,37 +3030,8 @@ function buildSiteAndStreets() {
 
   // --- D. XE Ô TÔ MÔ PHỎNG TỶ LỆ (TRÊN ĐƯỜNG PHỐ & ĐANG CHẠY TRÊN RAM DỐC) ---
   function addStylizedCar(cx, cy, cz, rotY, slopePitch, bodyColor) {
-    const car = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.3, metalness: 0.5 });
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.6 });
-    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
-
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.62, 4.3), bodyMat);
-    body.position.y = 0.52;
-    body.castShadow = true;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.56, 2.2), cabinMat);
-    cabin.position.set(0, 1.05, -0.15);
-    car.add(body, cabin);
-
-    const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 10);
-    wGeo.rotateZ(Math.PI / 2);
-    [[-0.92, 1.25], [0.92, 1.25], [-0.92, -1.25], [0.92, -1.25]].forEach(([wx, wz]) => {
-      const wheel = new THREE.Mesh(wGeo, wheelMat);
-      wheel.position.set(wx, 0.32, wz);
-      car.add(wheel);
-    });
-
-    // Đèn pha trắng trước & đèn hậu đỏ sau
-    const headL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.14, 0.06), dashMat);
-    headL.position.set(-0.6, 0.58, 2.16);
-    const headR = headL.clone();
-    headR.position.x = 0.6;
-    const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.06), redLed);
-    tailL.position.set(-0.58, 0.58, -2.16);
-    const tailR = tailL.clone();
-    tailR.position.x = 0.58;
-    car.add(headL, headR, tailL, tailR);
-
+    const pMat = new THREE.MeshPhysicalMaterial({ color: bodyColor, roughness: 0.22, metalness: 0.45, clearcoat: 1.0, clearcoatRoughness: 0.12 });
+    const car = createRealisticCarMesh(pMat);
     car.position.set(cx, cy, cz);
     car.rotation.order = 'YXZ';
     car.rotation.y = rotY;
@@ -2968,12 +3167,29 @@ let showFacade = true;
 
 function applyFloorSlice(maxCount) {
   const clamped = Math.max(1, Math.min(FLOORS.length, maxCount));
+  const isFullOuterView = clamped === FLOORS.length && showFacade && !document.getElementById('toggle-basement-cutaway').checked;
+  basementGroup.visible = !isFullOuterView;
+
   for (let i = 0; i < FLOORS.length; i++) {
     const visible = i < clamped;
-    if (floorStructureGroups[i]) floorStructureGroups[i].visible = visible;
+    if (floorStructureGroups[i]) {
+      // Tối ưu GPU mạnh: khi đang xem Toàn bộ công trình có vỏ kính ngoài, ẩn kết cấu nội thất các tầng giữa bị che kín -> 60fps mượt mà!
+      const hiddenByOuterShell = isFullOuterView && i >= 4 && i < FLOORS.length - 1 && FLOORS[i].id !== 'T1' && FLOORS[i].id !== 'T12';
+      floorStructureGroups[i].visible = visible && !hiddenByOuterShell;
+
+      // Chỉ hiện biển chỉ dẫn phòng của ĐÚNG TẦNG HẦM ĐANG XEM (clamped <= 4 && i === clamped - 1); ẩn sạch khi xem tầng khác!
+      const showLabelsOnThisFloor = clamped <= 4 && i === clamped - 1;
+      floorStructureGroups[i].traverse((obj) => {
+        if (obj.userData && obj.userData.isFloorLabel) {
+          obj.visible = showLabelsOnThisFloor;
+        }
+      });
+    }
+    if (floorMepGroups[i]) {
+      floorMepGroups[i].visible = visible && showMep;
+    }
     if (floorFacadeGroups[i]) {
       floorFacadeGroups[i].visible = visible && showFacade;
-      // Ẩn dải trần mờ InteriorBand của tầng trên cùng đang cắt để nhìn xuyên từ trên xuống thấy rõ lõi thang, cầu thang, WC & tường xây!
       const band = floorFacadeGroups[i].getObjectByName('InteriorBand');
       if (band) band.visible = !(clamped < FLOORS.length && i === clamped - 1);
     }
@@ -3049,6 +3265,14 @@ function goToPreset(presetKey) {
 
   const slider = document.getElementById('floor-slider');
   slider.value = preset.sliceIndex;
+  showFacade = !preset.hideFacade;
+  const fToggle = document.getElementById('toggle-facade');
+  if (fToggle) fToggle.checked = showFacade;
+  if (preset.hideFacade) {
+    showMep = true;
+    const mToggle = document.getElementById('toggle-mep');
+    if (mToggle) mToggle.checked = true;
+  }
   applyFloorSlice(preset.sliceIndex);
   setBasementCutaway(Boolean(preset.showBasement));
 
@@ -3104,6 +3328,14 @@ function setupUIEvents() {
     showFacade = e.target.checked;
     applyFloorSlice(parseInt(slider.value, 10));
   });
+
+  const mepToggle = document.getElementById('toggle-mep');
+  if (mepToggle) {
+    mepToggle.addEventListener('change', (e) => {
+      showMep = e.target.checked;
+      applyFloorSlice(parseInt(slider.value, 10));
+    });
+  }
 
   document.getElementById('toggle-floor12').addEventListener('change', () => {
     applyFloorSlice(parseInt(slider.value, 10));

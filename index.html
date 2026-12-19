@@ -78,9 +78,10 @@
           <button class="btn-chip" data-preset="basement">🕳️ Tầng hầm</button>
           <button class="btn-chip" data-preset="ramp">🚗 Đường dốc</button>
           <button class="btn-chip" data-preset="coreView">🔍 Lõi & WC</button>
+          <button class="btn-chip" data-preset="mepView">🔧 Đường ống MEP</button>
           <button class="btn-chip" data-preset="hotelT21">🛏️ Tầng 21 KS</button>
           <button class="btn-chip highlight-warm" data-preset="floor12">📐 Sàn T12</button>
-          <button class="btn-chip" data-preset="nightHero" style="grid-column: span 2;">✨ Đêm PA2</button>
+          <button class="btn-chip" data-preset="nightHero">✨ Đêm PA2</button>
         </div>
       </div>
 
@@ -109,6 +110,10 @@
         <summary>⚙ Tùy chọn ẩn/hiện lớp</summary>
         <div class="more-body">
           <div class="toggle-list">
+            <label class="toggle-item">
+              <span class="toggle-label"><span class="dot" style="background:#ef4444;"></span> Đường ống MEP & PCCC</span>
+              <input type="checkbox" id="toggle-mep" checked />
+            </label>
             <label class="toggle-item">
               <span class="toggle-label"><span class="dot" style="background:#38bdf8;"></span> Mặt dựng kính</span>
               <input type="checkbox" id="toggle-facade" checked />
@@ -181,6 +186,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=15"></script>
+  <script type="module" src="app.js?v=17"></script>
 </body>
 </html>

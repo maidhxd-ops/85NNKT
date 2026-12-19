@@ -393,6 +393,15 @@ export const CAMERA_PRESETS = {
     showBasement: false,
     lighting: 'day',
   },
+  mepView: {
+    label: 'Đường ống MEP & PCCC',
+    pos: [58, 38, 62],
+    target: [4, 24, -4],
+    sliceIndex: FLOORS.length,
+    showBasement: true,
+    hideFacade: true, // Tắt mặt dựng kính để nhìn xuyên suốt toàn bộ hệ thống ống MEP từ hầm lên mái!
+    lighting: 'day',
+  },
   hotelT21: {
     label: 'Tầng 21 (Khách sạn)',
     pos: [12, 108, 42],
