@@ -1785,74 +1785,80 @@ function createDetailedRampSegment(yBottom, yTop, zTop, zBottom, isEntry = false
   return rGroup;
 }
 
-// Đoạn cua cong 90° sang phía Tây của Đường dốc DD1 Hầm 1 (A-7.02 & KC-7.30: R1000 trong, R8200 ngoài)
-// Nối từ cuối đoạn thẳng (x: -18.00..-9.85, z: +3.10, y: -3.35) vòng 90° sang khoang X1-X2 (y: -5.00)
+// Đoạn cua cong 90° sang phía Tây của Đường dốc DD1 Hầm 1 (A-7.02 & KC-7.30)
+// Dựng bằng lưới xoắn ốc liên tục 40 phân đoạn mịn (Continuous Helical BufferGeometry): KHÔNG gãy khúc, KHÔNG chồng mí z-fighting,
+// khớp tuyệt đối bề rộng 8.15m tại điểm nối với đoạn dốc thẳng!
 function createB1CurvedRampSegment(yStart, yEnd) {
   const R = DIMENSIONS.ramp;
   const cGroup = new THREE.Group();
   const rIn = R.entryCurveInnerR;          // 1.0m (R1000)
-  const rOut = R.entryCurveOuterR;         // 8.2m (R8200)
-  const centerX = R.minX - rIn;            // -19.00 (tâm cong sát mép Tây trục X2)
-  const centerZ = R.entryStraightEndZ;     // +3.10  (bắt đầu uốn từ Y2 - 3.5m)
-  const segs = 16;
-  const totalAngle = Math.PI / 2;          // 90° từ hướng +X (theta=0) quay xuống +Z (theta=PI/2), tức xe đi +Z rẽ phải sang -X!
+  const rOut = rIn + R.width;              // 9.15m -> tại góc 0° khớp chính xác 100% từ R.minX (-18.00) tới R.maxX (-9.85)!
+  const centerX = R.minX - rIn;            // -19.00
+  const centerZ = R.entryStraightEndZ;     // +3.10
+  const segs = 40;
+  const totalAngle = Math.PI / 2;
+
+  // Hàm tạo dải lưới xoắn ốc khép kín mượt mà từ bán kính rA -> rB, độ cao mặt dưới yOffBot -> mặt trên yOffTop
+  function createHelicalRibbon(rA, rB, yOffBot, yOffTop, mat) {
+    const pos = [];
+    const idx = [];
+    const vertsPerRing = 4; // 0: (rA, top), 1: (rB, top), 2: (rB, bot), 3: (rA, bot)
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const a = t * totalAngle;
+      // Chuyển tiếp cao độ mượt dần về sàn phẳng ở cuối cung cong
+      const yBase = yStart + (yEnd - yStart) * (t * (1.2 - 0.2 * t));
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const ax = centerX + rA * ca, az = centerZ + rA * sa;
+      const bx = centerX + rB * ca, bz = centerZ + rB * sa;
+      pos.push(
+        ax, yBase + yOffTop, az,
+        bx, yBase + yOffTop, bz,
+        bx, yBase + yOffBot, bz,
+        ax, yBase + yOffBot, az
+      );
+      if (i < segs) {
+        const p = i * vertsPerRing;
+        const n = (i + 1) * vertsPerRing;
+        // Mặt trên (0-1-n1-n0)
+        idx.push(p + 0, n + 0, n + 1, p + 0, n + 1, p + 1);
+        // Mặt dưới (3-2-n2-n3)
+        idx.push(p + 3, p + 2, n + 2, p + 3, n + 2, n + 3);
+        // Thành ngoài (1-2-n2-n1)
+        idx.push(p + 1, n + 1, n + 2, p + 1, n + 2, p + 2);
+        // Thành trong (3-0-n0-n3)
+        idx.push(p + 3, n + 3, n + 0, p + 3, n + 0, p + 0);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    return mesh;
+  }
 
   const yellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
   const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
   const rMid = (rIn + rOut) / 2;
-  const radialW = rOut - rIn; // 7.2m
 
-  for (let i = 0; i < segs; i++) {
-    const t0 = i / segs;
-    const t1 = (i + 1) / segs;
-    const tm = (t0 + t1) / 2;
-    const a0 = t0 * totalAngle;
-    const a1 = t1 * totalAngle;
-    const am = tm * totalAngle;
-
-    const y0 = yStart + (yEnd - yStart) * t0;
-    const y1 = yStart + (yEnd - yStart) * t1;
-    const ym = (y0 + y1) / 2;
-
-    const arcLen = rMid * (a1 - a0) + 0.25;
-    const slopeAngle = Math.atan2(y0 - y1, rMid * (a1 - a0));
-
-    // Tại a = 0: điểm tâm cung ở (centerX + rMid, centerZ), tiếp tuyến hướng +Z
-    // Tại a = PI/2: điểm tâm cung ở (centerX, centerZ + rMid), tiếp tuyến hướng -X
-    const px = centerX + rMid * Math.cos(am);
-    const pz = centerZ + rMid * Math.sin(am);
-
-    const segPivot = new THREE.Group();
-    segPivot.position.set(px, ym, pz);
-    // Quay quanh trục Y theo góc -am (để trục local +Z hướng theo tiếp tuyến từ +Z xoay sang -X)
-    segPivot.rotation.order = 'YXZ';
-    segPivot.rotation.y = -am;
-    segPivot.rotation.x = slopeAngle;
-
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(radialW, 0.24, arcLen), materials.concreteSlab);
-    deck.position.y = -0.13;
-    deck.receiveShadow = true;
-    const asphalt = new THREE.Mesh(new THREE.BoxGeometry(radialW - 0.45, 0.06, arcLen), materials.rampAsphalt);
-    asphalt.position.y = 0.01;
-    asphalt.receiveShadow = true;
-    const midLine = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, arcLen), yellowMat);
-    midLine.position.y = 0.05;
-    const curbOut = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, arcLen), materials.concreteSlab);
-    curbOut.position.set(radialW / 2 - 0.12, 0.15, 0);
-    const curbIn = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, arcLen), materials.concreteSlab);
-    curbIn.position.set(-radialW / 2 + 0.12, 0.15, 0);
-    const edgeOut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, arcLen), whiteMat);
-    edgeOut.position.set(radialW / 2 - 0.34, 0.05, 0);
-    const edgeIn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, arcLen), whiteMat);
-    edgeIn.position.set(-radialW / 2 + 0.34, 0.05, 0);
-
-    segPivot.add(deck, asphalt, midLine, curbOut, curbIn, edgeOut, edgeIn);
-    cGroup.add(segPivot);
-  }
+  // 1. Bản dốc bê tông dày 250mm mượt liên tục
+  cGroup.add(createHelicalRibbon(rIn, rOut, -0.26, -0.01, materials.concreteSlab));
+  // 2. Lớp mặt đường nhựa chống trượt mịn liên tục
+  cGroup.add(createHelicalRibbon(rIn + 0.25, rOut - 0.25, -0.01, 0.04, materials.rampAsphalt));
+  // 3. Bó vỉa cong bo mượt hai bên trong & ngoài
+  cGroup.add(createHelicalRibbon(rIn, rIn + 0.26, 0.0, 0.30, materials.concreteSlab));
+  cGroup.add(createHelicalRibbon(rOut - 0.26, rOut, 0.0, 0.30, materials.concreteSlab));
+  // 4. Vạch kẻ làn vàng đôi ở giữa & vạch biên trắng uốn cong liên tục không đứt gãy
+  cGroup.add(createHelicalRibbon(rMid - 0.14, rMid - 0.04, 0.04, 0.055, yellowMat));
+  cGroup.add(createHelicalRibbon(rMid + 0.04, rMid + 0.14, 0.04, 0.055, yellowMat));
+  cGroup.add(createHelicalRibbon(rIn + 0.32, rIn + 0.41, 0.04, 0.055, whiteMat));
+  cGroup.add(createHelicalRibbon(rOut - 0.41, rOut - 0.32, 0.04, 0.055, whiteMat));
 
   // Đoạn vuốt phẳng cuối đường cong vào khoang X1-X2 (chạm sàn -5.00m)
   const exitLen = 3.2;
-  const exitDeck = new THREE.Mesh(new THREE.BoxGeometry(exitLen, 0.16, radialW - 0.3), materials.rampAsphalt);
+  const exitDeck = new THREE.Mesh(new THREE.BoxGeometry(exitLen, 0.08, R.width - 0.5), materials.rampAsphalt);
   exitDeck.position.set(centerX - exitLen / 2, yEnd + 0.02, centerZ + rMid);
   exitDeck.receiveShadow = true;
   cGroup.add(exitDeck);
