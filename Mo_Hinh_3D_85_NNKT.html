@@ -1456,9 +1456,24 @@ const materials = {
     metalness: 0.02,
   }),
   masonryWallBasement: new THREE.MeshStandardMaterial({
-    color: 0xcbd5e1,
+    color: 0xd8dee9,
     roughness: 0.85,
+    metalness: 0.04,
+  }),
+  basementDadoYellow: new THREE.MeshStandardMaterial({
+    color: 0xeab308,
+    roughness: 0.65,
     metalness: 0.05,
+  }),
+  basementDadoDark: new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.78,
+    metalness: 0.08,
+  }),
+  louverMetal: new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.42,
+    metalness: 0.72,
   }),
 
   // Detailed Staircase materials (bậc bê tông hoàn thiện, mũi bậc chống trượt, tay vịn thép, cửa EI60 & đèn EXIT)
@@ -2271,52 +2286,78 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     }
   });
 
-  // Tiện ích dựng tường xây kiến trúc giữa 2 điểm lưới (gx1,gy1) -> (gx2,gy2) dày t (m), cao h (m)
-  function addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx2, gy2, t = 0.22, mat = materials.masonryWall) {
+  // Tiện ích dựng tường xây kiến trúc hầm chi tiết: thân tường cao kịch dầm + chân tường sơn cảnh báo xám/vàng (dado) + mạch trên
+  function addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx2, gy2, t = 0.22, mat = materials.masonryWallBasement, withDado = true) {
     const x1 = toWorldX(gx1), z1 = toWorldZ(gy1);
     const x2 = toWorldX(gx2), z2 = toWorldZ(gy2);
     const len = Math.hypot(x2 - x1, z2 - z1);
     if (len < 0.1) return;
+    const rotY = -Math.atan2(z2 - z1, x2 - x1);
+    const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, h, t), mat);
-    mesh.position.set((x1 + x2) / 2, baseY + h / 2, (z1 + z2) / 2);
-    mesh.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
-    mesh.castShadow = true;
+    mesh.position.set(mx, baseY + h / 2, mz);
+    mesh.rotation.y = rotY;
     mesh.receiveShadow = true;
     targetGroup.add(mesh);
+
+    if (withDado && h >= 1.5) {
+      // Chân tường sơn xám chống bẩn (0.75m) + dải chỉ vàng cảnh báo an toàn giao thông tầng hầm (0.12m)
+      const dado = new THREE.Mesh(new THREE.BoxGeometry(len + 0.01, 0.72, t + 0.02), materials.basementDadoDark);
+      dado.position.set(mx, baseY + 0.36, mz);
+      dado.rotation.y = rotY;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(len + 0.015, 0.12, t + 0.025), materials.basementDadoYellow);
+      stripe.position.set(mx, baseY + 0.78, mz);
+      stripe.rotation.y = rotY;
+      targetGroup.add(dado, stripe);
+    }
   }
 
-  // Dựng hộp phòng tường xây (có chừa lỗ cửa ra vào ở 1 cạnh để nhìn rõ thiết bị bên trong)
+  // Dựng hộp phòng tường xây hầm chi tiết kịch dầm: có lanh tô đầu cửa, khung & cánh cửa thép EI60 (1 hoặc 2 cánh) + ô chớp gió louver
   function addMasonryRoomEnclosure(targetGroup, baseY, h, gx1, gx2, gy1, gy2, doorSide = 'S', t = 0.22, mat = materials.masonryWallBasement) {
     const midX = (gx1 + gx2) / 2;
     const midY = (gy1 + gy2) / 2;
-    const doorW = Math.min(2.0, (gx2 - gx1) * 0.32);
-    // Cạnh Bắc (gy2)
-    if (doorSide === 'N') {
-      addMasonryWall(targetGroup, baseY, h, gx1, gy2, midX - doorW / 2, gy2, t, mat);
-      addMasonryWall(targetGroup, baseY, h, midX + doorW / 2, gy2, gx2, gy2, t, mat);
-    } else {
-      addMasonryWall(targetGroup, baseY, h, gx1, gy2, gx2, gy2, t, mat);
+    const spanX = gx2 - gx1;
+    const spanY = gy2 - gy1;
+    const doorW = Math.min(1.8, Math.max(1.0, (doorSide === 'N' || doorSide === 'S' ? spanX : spanY) * 0.28));
+    const doorH = Math.min(2.2, h - 0.35);
+    const lintelH = Math.max(0.25, h - doorH);
+
+    function buildWallWithDoor(ax1, ay1, ax2, ay2, isDoorWall) {
+      if (!isDoorWall) {
+        addMasonryWall(targetGroup, baseY, h, ax1, ay1, ax2, ay2, t, mat, true);
+        return;
+      }
+      const horiz = Math.abs(ay2 - ay1) < 0.01;
+      const midA = horiz ? (ax1 + ax2) / 2 : (ay1 + ay2) / 2;
+      // 2 đoạn tường 2 bên cửa
+      if (horiz) {
+        addMasonryWall(targetGroup, baseY, h, ax1, ay1, midA - doorW / 2, ay1, t, mat, true);
+        addMasonryWall(targetGroup, baseY, h, midA + doorW / 2, ay1, ax2, ay1, t, mat, true);
+        // Lanh tô tường phía trên đầu cửa
+        addMasonryWall(targetGroup, baseY + doorH, lintelH, midA - doorW / 2, ay1, midA + doorW / 2, ay1, t, mat, false);
+        // Khung & cánh cửa thép chống cháy EI60 + ô chớp thoáng louver
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.08, doorH - 0.04, 0.09), materials.fireDoorEI60);
+        doorMesh.position.set(toWorldX(midA), baseY + doorH / 2, toWorldZ(ay1));
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(doorW * 0.55, 0.45, 0.13), materials.louverMetal);
+        louver.position.set(toWorldX(midA), baseY + 0.52, toWorldZ(ay1));
+        targetGroup.add(doorMesh, louver);
+      } else {
+        addMasonryWall(targetGroup, baseY, h, ax1, ay1, ax1, midA - doorW / 2, t, mat, true);
+        addMasonryWall(targetGroup, baseY, h, ax1, midA + doorW / 2, ax1, ay2, t, mat, true);
+        addMasonryWall(targetGroup, baseY + doorH, lintelH, ax1, midA - doorW / 2, ax1, midA + doorW / 2, t, mat, false);
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.09, doorH - 0.04, doorW - 0.08), materials.fireDoorEI60);
+        doorMesh.position.set(toWorldX(ax1), baseY + doorH / 2, toWorldZ(midA));
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.45, doorW * 0.55), materials.louverMetal);
+        louver.position.set(toWorldX(ax1), baseY + 0.52, toWorldZ(midA));
+        targetGroup.add(doorMesh, louver);
+      }
     }
-    // Cạnh Nam (gy1)
-    if (doorSide === 'S') {
-      addMasonryWall(targetGroup, baseY, h, gx1, gy1, midX - doorW / 2, gy1, t, mat);
-      addMasonryWall(targetGroup, baseY, h, midX + doorW / 2, gy1, gx2, gy1, t, mat);
-    } else {
-      addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx2, gy1, t, mat);
-    }
-    // Cạnh Tây (gx1) & Đông (gx2)
-    if (doorSide === 'W') {
-      addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx1, midY - 0.9, t, mat);
-      addMasonryWall(targetGroup, baseY, h, gx1, midY + 0.9, gx1, gy2, t, mat);
-    } else {
-      addMasonryWall(targetGroup, baseY, h, gx1, gy1, gx1, gy2, t, mat);
-    }
-    if (doorSide === 'E') {
-      addMasonryWall(targetGroup, baseY, h, gx2, gy1, gx2, midY - 0.9, t, mat);
-      addMasonryWall(targetGroup, baseY, h, gx2, midY + 0.9, gx2, gy2, t, mat);
-    } else {
-      addMasonryWall(targetGroup, baseY, h, gx2, gy1, gx2, gy2, t, mat);
-    }
+
+    buildWallWithDoor(gx1, gy2, gx2, gy2, doorSide === 'N');
+    buildWallWithDoor(gx1, gy1, gx2, gy1, doorSide === 'S');
+    buildWallWithDoor(gx1, gy1, gx1, gy2, doorSide === 'W');
+    buildWallWithDoor(gx2, gy1, gx2, gy2, doorSide === 'E');
   }
 
   // 2. CÁC PHÒNG CHỨC NĂNG TRẠM BIẾN ÁP, MÁY PHÁT, HẠ THẾ, TRUNG THẾ, BƠM & QUẠT (KÈM TƯỜNG XÂY NGĂN CHÁY 220MM)
@@ -2339,8 +2380,8 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     const cz = (z1 + z2) / 2;
     const h = Math.min(rm.h, fl.height - 0.15);
 
-    // Tường xây gạch ngăn cháy dày 220mm bao quanh phòng kỹ thuật (cao 72% chiều cao tầng để nhìn rõ thiết bị bên trong khi cắt tầng)
-    const wallH = Math.min(h * 0.72, 2.8);
+    // Tường xây gạch ngăn cháy dày 220mm cao kịch dầm, có lanh tô, cửa thép EI60, ô chớp thoáng & chân tường cảnh báo (A-2C.01..04)
+    const wallH = Math.max(2.6, h - 0.25);
     const doorSide = rm.gy1 > 30 ? 'S' : rm.gy2 < 10 ? 'N' : 'W';
     addMasonryRoomEnclosure(fGroup, fl.y, wallH, rm.gx1, rm.gx2, rm.gy1, rm.gy2, doorSide, 0.22, materials.masonryWallBasement);
 
@@ -2491,15 +2532,51 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     buildDetailedStaircase(fGroup, st, fl.y, fl.height, fl.id === 'B1');
   });
 
-  // 4. TƯỜNG XÂY NGĂN CHÁY 2 BÊN ĐƯỜNG DỐC DD1 (TRỤC X2 & X3, Y2-Y3) & PHÒNG PHỤ TRỢ HẦM (A-2B.01..04)
-  const rampWallH = Math.min(fl.height - 0.3, 3.0);
-  addMasonryWall(fGroup, fl.y, rampWallH, 16.4, 18.9, 16.4, 30.9, 0.22, materials.masonryWallBasement); // Vách Tây đường dốc DD1
-  addMasonryWall(fGroup, fl.y, rampWallH, 24.9, 18.9, 24.9, 30.9, 0.22, materials.masonryWallBasement); // Vách Đông đường dốc DD1
+  // 4. HỆ TƯỜNG XÂY CHI TIẾT TẦNG HẦM THEO CHÍNH XÁC A-2C.01..A-2C.04:
+  const fullWallH = Math.max(2.7, fl.height - 0.28);
+
+  // 4a. Tường xây ngăn cháy 200mm hai bên đường dốc DD1 (X2 & X3, kéo dài suốt từ Y3 xuống chân dốc Y2-5.5m)
+  addMasonryWall(fGroup, fl.y, fullWallH, 16.4, 13.4, 16.4, 30.9, 0.22, materials.masonryWallBasement, true);
+  addMasonryWall(fGroup, fl.y, fullWallH, 24.9, 13.4, 24.9, 30.9, 0.22, materials.masonryWallBasement, true);
+
+  // 4b. Tường xây phân ngăn hộp kỹ thuật CTĐ+ĐN (4.25m), KT (1.2m), CTN (2.0m) & Buồng đệm 3.4m² phía Đông TH2 (A-2C.02/04)
+  addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 37.6, 41.8, 19.3, 21.6, 'S', 0.20, materials.masonryWallBasement); // CTĐ+ĐN
+  addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 41.8, 43.0, 19.3, 21.6, 'S', 0.15, materials.masonryWallBasement); // KT
+  addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 43.0, 45.0, 19.3, 21.6, 'S', 0.20, materials.masonryWallBasement); // CTN
+  addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 43.0, 45.0, 21.6, 23.4, 'E', 0.20, materials.masonryWallBasement); // Buồng đệm TH2 3.4m²
+
+  // 4c. Tường xây buồng đệm 6.3m² phía Tây lõi thang (giữa TH1 và sảnh thang), buồng đệm TH3 (3m²) & TH4 (3.4m²)
+  addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 25.0, 28.4, 19.1, 21.5, 'S', 0.20, materials.masonryWallBasement);
+  addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 7.9, 11.05, 25.0, 26.8, 'E', 0.20, materials.masonryWallBasement);
+  addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 63.5, 66.95, 31.1, 33.2, 'W', 0.20, materials.masonryWallBasement);
+
+  // 4d. Tường xây hộp kỹ thuật dày 150mm bao quanh các cột biên trục Y4 (Bắc) & Y1 (Nam) (đặc trưng trên A-2C.01..04!)
+  [16.2, 25.0, 34.4, 42.8, 51.4].forEach((gx) => {
+    if (fl.id === 'B3' || fl.id === 'B4') {
+      // Hộp tường xây 500x1800 quanh cột trục Y4 (Bắc)
+      addMasonryWall(fGroup, fl.y, fullWallH, gx - 0.45, 38.9, gx - 0.45, 40.7, 0.15, materials.masonryWallBasement, true);
+      addMasonryWall(fGroup, fl.y, fullWallH, gx + 0.45, 38.9, gx + 0.45, 40.7, 0.15, materials.masonryWallBasement, true);
+      addMasonryWall(fGroup, fl.y, fullWallH, gx - 0.45, 40.7, gx + 0.45, 40.7, 0.15, materials.masonryWallBasement, true);
+    }
+    if (fl.id === 'B4') {
+      // Hộp tường xây 500x2100 quanh cột trục Y1 (Nam)
+      addMasonryWall(fGroup, fl.y, fullWallH, gx - 0.45, 4.0, gx - 0.45, 6.1, 0.15, materials.masonryWallBasement, true);
+      addMasonryWall(fGroup, fl.y, fullWallH, gx + 0.45, 4.0, gx + 0.45, 6.1, 0.15, materials.masonryWallBasement, true);
+      addMasonryWall(fGroup, fl.y, fullWallH, gx - 0.45, 4.0, gx + 0.45, 4.0, 0.15, materials.masonryWallBasement, true);
+    }
+  });
+
+  // 4e. Tường xây lót bảo vệ chống thấm dày 150mm dọc sát 4 mặt tường vây hầm (có dải sơn chân tường vàng-đen)
+  addMasonryWall(fGroup, fl.y, 1.35, 0.6, 43.3, 67.3, 43.3, 0.15, materials.masonryWallBasement, true);
+  addMasonryWall(fGroup, fl.y, 1.35, 0.6, 0.7, 67.3, 0.7, 0.15, materials.masonryWallBasement, true);
+  addMasonryWall(fGroup, fl.y, 1.35, 0.6, 0.7, 0.6, 43.3, 0.15, materials.masonryWallBasement, true);
+  addMasonryWall(fGroup, fl.y, 1.35, 67.3, 0.7, 67.3, 43.3, 0.15, materials.masonryWallBasement, true);
+
   if (fl.id === 'B1') {
     // Cụm WC1 phía Đông lõi thang (A-2B.04: X5-X6, Y2.5-Y3) + chi tiết thiết bị vệ sinh & Phòng Kích sóng / Đệm
-    addMasonryRoomEnclosure(fGroup, fl.y, 2.8, 38.2, 46.8, 25.4, 30.6, 'S', 0.2, materials.masonryWallBasement);
+    addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 38.2, 46.8, 25.4, 30.6, 'S', 0.2, materials.masonryWallBasement);
     buildDetailedRestroom(fGroup, fl.y, 38.4, 44.6, 25.6, 30.4, false);
-    addMasonryRoomEnclosure(fGroup, fl.y, 2.8, 8.2, 16.0, 1.0, 5.8, 'N', 0.2, materials.masonryWallBasement);
+    addMasonryRoomEnclosure(fGroup, fl.y, fullWallH, 8.2, 16.0, 1.0, 5.8, 'N', 0.2, materials.masonryWallBasement);
   }
 }
 
