@@ -13,7 +13,7 @@ import {
   CAMERA_PRESETS,
   PROJECT_INFO,
   BASEMENT_SYSTEMS,
-} from './building-data.js?v=21';
+} from './building-data.js?v=22';
 
 // ============================================================================
 // 1. SCENE, CAMERA, RENDERER & CONTROLS
@@ -1930,6 +1930,74 @@ function buildTowerAndFacades() {
     } else addUpperWall(grp, baseY, h, gx2, gy1, gx2, gy2, t);
   }
 
+  // Tiện ích dựng cửa đi kiến trúc (cửa kính thủy lực 2 cánh, cửa thép EI60 1-2 cánh, cửa gỗ phòng KS) kèm khung bao & tay nắm
+  function addArchDoor(grp, baseY, gx, gy, width, doorH, rotY = 0, type = 'glass2') {
+    const cx = toWorldX(gx), cz = toWorldZ(gy);
+    const dGrp = new THREE.Group();
+    dGrp.position.set(cx, baseY, cz);
+    dGrp.rotation.y = rotY;
+
+    const frameT = 0.07;
+    const frameD = 0.16;
+    // Khung bao 3 mặt (trái, phải, trên)
+    const fL = new THREE.Mesh(new THREE.BoxGeometry(frameT, doorH, frameD), materials.mullionDark);
+    fL.position.set(-width / 2 + frameT / 2, doorH / 2, 0);
+    const fR = fL.clone();
+    fR.position.x = width / 2 - frameT / 2;
+    const fT = new THREE.Mesh(new THREE.BoxGeometry(width, frameT, frameD), materials.mullionDark);
+    fT.position.set(0, doorH - frameT / 2, 0);
+    dGrp.add(fL, fR, fT);
+
+    const leafMat = type === 'glass2'
+      ? materials.partitionGlass
+      : type === 'wood'
+        ? materials.brassGoldDark
+        : materials.fireDoorEI60;
+    const leafW = width - frameT * 2;
+
+    if (type === 'glass2' || type === 'fire2') {
+      // Cửa 2 cánh đối xứng + khe giữa + cặp tay nắm inox
+      const wHalf = leafW / 2 - 0.02;
+      [-1, 1].forEach((side) => {
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(wHalf, doorH - frameT, 0.05), leafMat);
+        leaf.position.set(side * (wHalf / 2 + 0.015), (doorH - frameT) / 2, 0);
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.55, 6), materials.liftDoorInox);
+        handle.position.set(side * 0.09, 1.08, 0.05);
+        dGrp.add(leaf, handle);
+      });
+    } else {
+      // Cửa 1 cánh + tay nắm gạt
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.02, doorH - frameT, 0.06), leafMat);
+      leaf.position.set(0, (doorH - frameT) / 2, 0);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.09), materials.liftDoorInox);
+      handle.position.set(leafW * 0.34, 1.02, 0.04);
+      dGrp.add(leaf, handle);
+    }
+    grp.add(dGrp);
+  }
+
+  // Tiện ích dựng đoạn tường xây có chừa ô cửa + lanh tô phía trên + gắn cửa thực tế
+  function addWallWithArchDoor(grp, baseY, wallH, gx1, gy1, gx2, gy2, doorPosRatio, doorW, doorType = 'glass2', t = 0.2) {
+    const horiz = Math.abs(gy2 - gy1) < 0.01;
+    const doorH = Math.min(2.25, wallH - 0.28);
+    const lintelH = Math.max(0.2, wallH - doorH);
+    const dx = gx2 - gx1, dy = gy2 - gy1;
+    const len = Math.hypot(dx, dy);
+    const dCx = gx1 + dx * doorPosRatio;
+    const dCy = gy1 + dy * doorPosRatio;
+    const halfRatio = (doorW / 2) / len;
+    const rA = Math.max(0, doorPosRatio - halfRatio);
+    const rB = Math.min(1, doorPosRatio + halfRatio);
+
+    if (rA > 0.01) addUpperWall(grp, baseY, wallH, gx1, gy1, gx1 + dx * rA, gy1 + dy * rA, t);
+    if (rB < 0.99) addUpperWall(grp, baseY, wallH, gx1 + dx * rB, gy1 + dy * rB, gx2, gy2, t);
+    // Lanh tô tường phía trên ô cửa
+    addUpperWall(grp, baseY + doorH, lintelH, gx1 + dx * rA, gy1 + dy * rA, gx1 + dx * rB, gy1 + dy * rB, t);
+    // Lắp bộ cửa hoàn chỉnh
+    const rotY = horiz ? 0 : Math.PI / 2;
+    addArchDoor(grp, baseY, dCx, dCy, doorW, doorH, rotY, doorType);
+  }
+
   // Tiện ích dựng vách kính ngăn nội thất (sảnh thang, khu văn phòng, TMDV)
   function addGlassPartition(grp, baseY, h, gx1, gy1, gx2, gy2) {
     const x1 = toWorldX(gx1), z1 = toWorldZ(gy1);
@@ -1959,37 +2027,77 @@ function buildTowerAndFacades() {
       addGlassPartition(sGroup, by, wh, 25.0, 6.4, 25.0, 18.8);        // Vách kính ngăn TMDV 1 & Sảnh chính
       addGlassPartition(sGroup, by, wh, 42.8, 6.4, 42.8, 18.8);        // Vách kính ngăn Sảnh chính & TMDV 2
     } else if (fl.id === 'T21' || fl.id === 'T22') {
-      // A-2B.12 Khối Khách sạn (T21-T22): 20 phòng khách sạn KS1-KS20 quanh hành lang chữ U + chi tiết WC từng phòng + vách kính sảnh thang
-      addUpperWall(sGroup, by, wh, 16.6, 16.4, 52.0, 16.4, 0.18);
-      addGlassPartition(sGroup, by, wh, 30.9, 19.1, 34.0, 19.1);       // Vách kính cửa sảnh thang máy
+      // A-2B.12 Khối Khách sạn (T21-T22): 20 phòng khách sạn KS1-KS20 quanh hành lang chữ U + cửa gỗ từng phòng + WC + vách kính sảnh thang
+      // Tường hành lang Nam dọc trục Y2 (gy = 16.4) với cửa gỗ vào từng phòng KS4-KS12
       const southRooms = 9;
       const sSpan = (51.4 - 16.4) / southRooms;
-      for (let i = 1; i < southRooms; i++) {
-        const rx = 16.4 + i * sSpan;
-        addUpperWall(sGroup, by, wh, rx, 6.5, rx, 16.4, 0.18);
-        addUpperWall(sGroup, by, wh, rx - sSpan * 0.48, 13.6, rx, 13.6, 0.14);
-        addUpperWall(sGroup, by, wh, rx - sSpan * 0.48, 13.6, rx - sSpan * 0.48, 16.4, 0.14);
-        buildDetailedRestroom(sGroup, by, rx - sSpan * 0.48, rx, 13.6, 16.4, true);
+      for (let i = 0; i < southRooms; i++) {
+        const rStart = 16.4 + i * sSpan;
+        const rEnd = rStart + sSpan;
+        addWallWithArchDoor(sGroup, by, wh, rStart, 16.4, rEnd, 16.4, 0.26, 0.95, 'wood', 0.18);
+        if (i > 0) {
+          addUpperWall(sGroup, by, wh, rStart, 6.5, rStart, 16.4, 0.18);
+          addUpperWall(sGroup, by, wh, rStart - sSpan * 0.48, 13.6, rStart, 13.6, 0.14);
+          addUpperWall(sGroup, by, wh, rStart - sSpan * 0.48, 13.6, rStart - sSpan * 0.48, 16.4, 0.14);
+          buildDetailedRestroom(sGroup, by, rStart - sSpan * 0.48, rStart, 13.6, 16.4, true);
+        }
       }
-      addUpperWall(sGroup, by, wh, 22.6, 18.9, 22.6, 29.8, 0.18);
+      // Cửa kính 2 cánh ngăn sảnh thang máy với hành lang khách sạn
+      addWallWithArchDoor(sGroup, by, wh, 30.8, 19.0, 34.2, 19.0, 0.5, 1.9, 'glass2', 0.16);
+      // 3 phòng dãy Tây (KS1-KS3) có cửa mở ra hành lang Tây lõi
+      addWallWithArchDoor(sGroup, by, wh, 22.6, 18.9, 22.6, 22.6, 0.5, 0.95, 'wood', 0.18);
+      addWallWithArchDoor(sGroup, by, wh, 22.6, 22.6, 22.6, 26.2, 0.5, 0.95, 'wood', 0.18);
+      addWallWithArchDoor(sGroup, by, wh, 22.6, 26.2, 22.6, 29.8, 0.5, 0.95, 'wood', 0.18);
       addUpperWall(sGroup, by, wh, 16.4, 22.6, 22.6, 22.6, 0.18);
       addUpperWall(sGroup, by, wh, 16.4, 26.2, 22.6, 26.2, 0.18);
-      addUpperWall(sGroup, by, wh, 52.0, 18.9, 52.0, 29.8, 0.18);
+      // 4 phòng dãy Đông (KS14-KS17) có cửa mở ra hành lang Đông
+      addWallWithArchDoor(sGroup, by, wh, 52.0, 18.9, 52.0, 22.5, 0.5, 0.95, 'wood', 0.18);
+      addWallWithArchDoor(sGroup, by, wh, 52.0, 22.5, 52.0, 26.2, 0.5, 0.95, 'wood', 0.18);
+      addWallWithArchDoor(sGroup, by, wh, 52.0, 26.2, 52.0, 29.8, 0.5, 0.95, 'wood', 0.18);
       addUpperWall(sGroup, by, wh, 52.0, 22.5, 61.0, 22.5, 0.18);
       addUpperWall(sGroup, by, wh, 52.0, 26.2, 61.0, 26.2, 0.18);
-      addUpperWall(sGroup, by, wh, 38.0, 25.0, 50.0, 25.0, 0.18);
+      // 3 phòng phía Bắc lõi (KS18-KS20) có cửa mở ra hành lang Bắc
+      addWallWithArchDoor(sGroup, by, wh, 38.0, 25.0, 42.2, 25.0, 0.5, 0.95, 'wood', 0.18);
+      addWallWithArchDoor(sGroup, by, wh, 42.2, 25.0, 46.2, 25.0, 0.5, 0.95, 'wood', 0.18);
+      addWallWithArchDoor(sGroup, by, wh, 46.2, 25.0, 50.0, 25.0, 0.5, 0.95, 'wood', 0.18);
       addUpperWall(sGroup, by, wh, 42.2, 25.0, 42.2, 29.8, 0.18);
       addUpperWall(sGroup, by, wh, 46.2, 25.0, 46.2, 29.8, 0.18);
     } else if (fl.id !== 'TUM') {
-      // A-2B.06, A-2B.09, A-2B.11 Các tầng Văn phòng (T2-T20): WC3 chi tiết, Server, Kho, TH2 & vách kính ngăn sảnh thang - văn phòng
-      addUpperRoom(sGroup, by, wh, 38.0, 46.5, 24.8, 30.2, 'S', 0.20); // Cụm WC3 Nam/Nữ + P. Server
-      addUpperWall(sGroup, by, wh, 41.4, 24.8, 41.4, 30.2, 0.15);      // Vách ngăn WC Nam / Nữ
-      addUpperWall(sGroup, by, wh, 44.6, 24.8, 44.6, 30.2, 0.15);      // Vách ngăn Phòng Server
-      buildDetailedRestroom(sGroup, by, 38.1, 44.5, 24.9, 30.1, false);
-      addUpperRoom(sGroup, by, wh, 38.0, 43.8, 19.4, 24.6, 'E', 0.22); // Buồng thang bộ TH2 & hộp kỹ thuật CTĐ+ĐN
-      // Vách kính cường lực ngăn hành lang sảnh thang máy với không gian văn phòng cho thuê
-      addGlassPartition(sGroup, by, wh, 28.6, 18.8, 37.6, 18.8);
-      addGlassPartition(sGroup, by, wh, 37.6, 18.8, 37.6, 24.8);
+      // A-2B.06, A-2B.09, A-2B.11 Các tầng Văn phòng (T2-T20):
+      // 1. HÀNH LANG CHỮ L RỘNG 2100MM BAO QUANH PHÍA NAM & ĐÔNG LÕI THANG (gy=16.8 & gx=47.0) + CÁC CỬA KÍNH 2 CÁNH
+      addUpperWall(sGroup, by, wh, 25.0, 16.8, 47.0, 16.8, 0.20); // Tường ngoài hành lang Nam chạy thẳng từ TH1 tới cột X6
+      // Đầu Tây hành lang Nam (gx=25.0): cửa kính 2 cánh mở ra Văn phòng Tây
+      addWallWithArchDoor(sGroup, by, wh, 25.0, 16.8, 25.0, 18.9, 0.5, 1.75, 'glass2', 0.18);
+      // Đầu Đông hành lang Nam (gx=47.0): cửa kính 2 cánh mở ra Văn phòng Đông
+      addWallWithArchDoor(sGroup, by, wh, 47.0, 16.8, 47.0, 18.9, 0.5, 1.75, 'glass2', 0.18);
+      // Tường hành lang Đông (gx=47.0, gy=18.9..24.8): có cửa kính 2 cánh lớn mở sang Văn phòng Đông (ngay đối diện TH2)
+      addWallWithArchDoor(sGroup, by, wh, 47.0, 18.9, 47.0, 24.8, 0.55, 1.9, 'glass2', 0.18);
+
+      // 2. MẶT TRONG HÀNH LANG NAM (dọc trục Y2, gy=18.9): Cửa kính 2 cánh sảnh thang + cửa TH1 + 3 cửa hộp kỹ thuật CTĐ+ĐN, ĐH, CTN
+      addWallWithArchDoor(sGroup, by, wh, 25.0, 19.0, 28.6, 19.0, 0.62, 1.0, 'fire1', 0.20);  // Cửa buồng đệm TH1 (4.2m²)
+      addWallWithArchDoor(sGroup, by, wh, 30.8, 19.0, 34.2, 19.0, 0.5, 2.0, 'glass2', 0.18);  // Cửa kính 2 cánh chính vào Sảnh thang CLT
+      addWallWithArchDoor(sGroup, by, wh, 37.6, 19.0, 41.8, 19.0, 0.5, 1.4, 'fire2', 0.20);   // Cửa 2 cánh hộp kỹ thuật CTĐ+ĐN
+      addWallWithArchDoor(sGroup, by, wh, 41.8, 19.0, 43.2, 19.0, 0.5, 0.85, 'fire1', 0.18);  // Cửa 1 cánh hộp ĐH
+      addWallWithArchDoor(sGroup, by, wh, 43.2, 19.0, 45.2, 19.0, 0.5, 0.95, 'fire1', 0.20);  // Cửa 1 cánh hộp CTN
+      // Vách ngăn chia 3 hộp kỹ thuật CTĐ+ĐN / ĐH / CTN & mặt Đông buồng đệm TH2 (3.4m²) có cửa EI60
+      addUpperWall(sGroup, by, wh, 41.8, 19.0, 41.8, 21.4, 0.15);
+      addUpperWall(sGroup, by, wh, 43.2, 19.0, 43.2, 21.4, 0.15);
+      addUpperWall(sGroup, by, wh, 37.6, 21.4, 45.2, 21.4, 0.20);
+      addWallWithArchDoor(sGroup, by, wh, 45.2, 21.4, 45.2, 23.8, 0.5, 1.05, 'fire1', 0.20);  // Cửa buồng đệm TH2 ra hành lang Đông
+
+      // 3. HÀNH LANG NHỎ PHÍA BẮC TH2 (gy=23.8..25.0) DẪN VÀO KHO, WC NAM, WC NỮ & PHÒNG SERVER (A-2B.09)
+      addUpperWall(sGroup, by, wh, 37.6, 23.8, 45.2, 23.8, 0.20); // Tường Bắc buồng thang TH2
+      addWallWithArchDoor(sGroup, by, wh, 37.6, 25.0, 39.6, 25.0, 0.5, 0.85, 'fire1', 0.18);  // Cửa phòng KHO
+      addWallWithArchDoor(sGroup, by, wh, 39.6, 25.0, 41.8, 25.0, 0.5, 0.90, 'wood', 0.18);   // Cửa vào WC Nam
+      addWallWithArchDoor(sGroup, by, wh, 41.8, 25.0, 44.6, 25.0, 0.5, 0.90, 'wood', 0.18);   // Cửa vào WC Nữ
+      addWallWithArchDoor(sGroup, by, wh, 44.6, 25.0, 47.0, 25.0, 0.5, 0.95, 'fire1', 0.18);  // Cửa vào Phòng SERVER
+      // Tường bao Tây, Bắc, Đông cụm WC3 & P. Server + cửa ra Ban công kỹ thuật
+      addUpperWall(sGroup, by, wh, 37.6, 25.0, 37.6, 30.2, 0.20);
+      addUpperWall(sGroup, by, wh, 41.8, 25.0, 41.8, 30.2, 0.15);
+      addUpperWall(sGroup, by, wh, 44.6, 25.0, 44.6, 30.2, 0.15);
+      addUpperWall(sGroup, by, wh, 47.0, 25.0, 47.0, 30.2, 0.20);
+      addWallWithArchDoor(sGroup, by, wh, 44.6, 29.0, 47.0, 29.0, 0.5, 0.90, 'glass2', 0.18); // Cửa kính ra Ban công kỹ thuật
+      buildDetailedRestroom(sGroup, by, 38.0, 44.5, 25.1, 30.1, false);
     }
   }
 
