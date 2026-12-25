@@ -66,16 +66,18 @@ export const DIMENSIONS = {
   tower: {
     minX: toWorldX(7.8) - 1.4,       // -28.2 (T1-T12)
     maxX: toWorldX(61.4) + 1.4,      // +28.2
-    minZ: toWorldZ(30.9) - 2.8,      // -15.2 (T1-T12: nhô 2800mm quá trục Y3 theo A-3.01/A-3.03)
+    minZ: toWorldZ(30.9) - 2.6,      // -15.0 (T1-T12: 2 cánh mặt Bắc nhô 2600mm quá trục Y3 theo A-6.37 KEY PLAN 1)
     maxZ: toWorldZ(6.1) + 1.4,       // +13.8
     width: 56.4,
-    depth: 29.0,
+    depth: 28.8,
     chamfer: 10.0,                   // Góc vát răng cưa Đông Nam 10.0m x 10.0m (4 bậc x 2.5m theo chính xác A-6.37 VK3)
     zigzagSteps: 4,                  // Đúng 4 bậc răng cưa (8 cạnh vuông góc 2500mm = 1300 + 1200)
     zigzagStepSize: 2.5,             // Mỗi bậc 2.50m x 2.50m (A-6.37 KEY PLAN 1)
     setbackFloor: 13,                // Tầng bắt đầu thu hẹp góc Tây Bắc & mặt Bắc (+45.5m)
     upperMinX: toWorldX(16.2) - 1.4, // -19.8 (giật lùi cạnh Tây 8.4m từ -28.2: X1->X2)
-    upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 nằm ngay trục Y3, giật lùi đúng 2.8m theo A-3.01/A-3.03)
+    upperMinZ: toWorldZ(30.9),       // -12.4 (mép Bắc T13-T22 phẳng tại trục Y3, giật lùi 2600mm theo A-6.38 KEY PLAN 2)
+    rearCoreMinX: toWorldX(31.2),    // -3.4 (điểm 14-15 trên KEY PLAN 1: hết cánh Tây 23.55m)
+    rearCoreMaxX: toWorldX(45.2),    // +10.6 (điểm 12-13 trên KEY PLAN 1: đầu cánh Đông 17.65m)
   },
   // Ô trống sàn tầng 12 theo Công văn 15/12/2026: X1-X3 (17.2m) x Y2-Y3 (12.0m) = 206.4 m2
   floor12Void: {
@@ -122,7 +124,7 @@ export const DIMENSIONS = {
     t1RaisedSlab: {                   // Sàn Tầng 1 nâng cốt +1.550 (KC-3.04 / A-2B.05) trên đỉnh dốc X2-X3
       minX: toWorldX(16.2),           // -18.40 (trục X2)
       maxX: toWorldX(25.0),           // -9.60  (trục X3)
-      minZ: toWorldZ(30.9) - 2.8,     // -15.20 (mép Bắc khối tháp T1-T12)
+      minZ: toWorldZ(30.9) - 2.6,     // -15.00 (mép Bắc khối tháp T1-T12)
       maxZ: toWorldZ(18.9),           // -0.40  (trục Y2)
       elevation: 1.55,                // +1.550m đảm bảo thông thủy > 2.5m
     },
