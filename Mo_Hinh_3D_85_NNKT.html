@@ -3818,12 +3818,14 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
   frontSpandrel.position.set(frontCx, fl.y + spandrelH / 2, T.maxZ - 0.08);
   fGroup.add(frontSpandrel);
 
-  // Vertical fins & mullions along front (1.2m glass module, strong fins every 2.4m)
+  // Vertical fins & mullions along front — neo cố định theo hệ lưới gốc T.minX để thẳng tắp 100% từ T2 lên Tum!
   const finGeo = new THREE.BoxGeometry(0.24, h, 0.58);
   const mulGeo = new THREE.BoxGeometry(0.08, glassH, 0.18);
-  let finCount = 0;
-  for (let x = frontStart + 0.4; x <= frontEnd - 0.2; x += 1.2) {
-    if (finCount % 2 === 0) {
+  for (let i = 0; ; i++) {
+    const x = T.minX + 0.4 + i * 1.2;
+    if (x > frontEnd - 0.2) break;
+    if (x < frontStart + 0.2) continue;
+    if (i % 2 === 0) {
       const fin = new THREE.Mesh(finGeo, materials.finStone);
       fin.position.set(x, yMid, T.maxZ + 0.18);
       fin.castShadow = true;
@@ -3833,7 +3835,6 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
       mul.position.set(x, glassY, T.maxZ - 0.02);
       fGroup.add(mul);
     }
-    finCount++;
   }
 
   // --- B. EAST STRAIGHT FACADE (X8, +X Ngụy Như Kon Tum) ---
@@ -3851,15 +3852,16 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
   fGroup.add(eastSpandrel);
 
   const eastFinGeo = new THREE.BoxGeometry(0.58, h, 0.24);
-  let eFinCount = 0;
-  for (let z = eastStart + 0.4; z <= eastEnd - 0.2; z += 1.2) {
-    if (eFinCount % 2 === 0) {
+  for (let i = 0; ; i++) {
+    const z = T.minZ + 0.4 + i * 1.2;
+    if (z > eastEnd - 0.2) break;
+    if (z < eastStart + 0.2) continue;
+    if (i % 2 === 0) {
       const fin = new THREE.Mesh(eastFinGeo, materials.finStone);
       fin.position.set(T.maxX + 0.18, yMid, z);
       fin.castShadow = true;
       fGroup.add(fin);
     }
-    eFinCount++;
   }
 
   // --- C. REAR FACADE (Y3, North -Z theo chính xác A-3.02 trục X8-X1) & WEST FACADE (X1/X2, -X) ---
@@ -3872,7 +3874,10 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
     const s = new THREE.Mesh(new THREE.BoxGeometry(segLen, spandrelH, 0.22), materials.spandrel);
     s.position.set(segCx, fl.y + spandrelH / 2, zPos + 0.08);
     fGroup.add(g, s);
-    for (let x = xStart + 0.6; x <= xEnd - 0.6; x += 2.4) {
+    for (let i = 0; ; i++) {
+      const x = T.minX + 0.4 + i * 2.4;
+      if (x > xEnd - 0.3) break;
+      if (x < xStart + 0.3) continue;
       const fin = new THREE.Mesh(finGeo, materials.finStone);
       fin.position.set(x, yMid, zPos - 0.14);
       fGroup.add(fin);
@@ -3966,7 +3971,10 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
   westSpandrel.position.set(activeMinX + 0.08, fl.y + spandrelH / 2, westCz);
   fGroup.add(westGlass, westSpandrel);
 
-  for (let z = activeMinZ + 0.6; z <= T.maxZ - 0.6; z += 2.4) {
+  for (let i = 0; ; i++) {
+    const z = T.minZ + 0.4 + i * 2.4;
+    if (z > T.maxZ - 0.3) break;
+    if (z < activeMinZ + 0.3) continue;
     const fin = new THREE.Mesh(eastFinGeo, materials.finStone);
     fin.position.set(activeMinX - 0.14, yMid, z);
     fGroup.add(fin);
