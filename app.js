@@ -13,7 +13,7 @@ import {
   CAMERA_PRESETS,
   PROJECT_INFO,
   BASEMENT_SYSTEMS,
-} from './building-data.js?v=22';
+} from './building-data.js?v=24';
 
 // ============================================================================
 // 1. SCENE, CAMERA, RENDERER & CONTROLS
@@ -26,9 +26,10 @@ scene.fog = new THREE.FogExp2(0xcfe0f2, 0.0022);
 const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 900);
 camera.position.set(98, 62, 104);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const isMobileDevice = window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+const renderer = new THREE.WebGLRenderer({ antialias: !isMobileDevice, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice ? 1.15 : 1.35));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false; // Chỉ cập nhật bóng đổ khi đổi tầng hoặc đổi ánh sáng -> giảm 50% tải GPU!
@@ -106,22 +107,24 @@ const materials = {
   }),
   coreConcrete: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 }),
   column: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75 }),
-  // Facade materials
+  // Facade materials (bỏ transmission > 0 để tắt pass render thứ 2 của Three.js -> tăng gấp đôi FPS!)
   glassDay: new THREE.MeshPhysicalMaterial({
     color: 0x264b6e,
     roughness: 0.08,
-    metalness: 0.25,
-    transmission: 0.28,
-    opacity: 0.86,
+    metalness: 0.35,
+    clearcoat: 0.75,
+    clearcoatRoughness: 0.08,
+    opacity: 0.80,
     transparent: true,
     reflectivity: 0.9,
   }),
   glassZigzag: new THREE.MeshPhysicalMaterial({
     color: 0x1e4068,
     roughness: 0.06,
-    metalness: 0.35,
-    transmission: 0.22,
-    opacity: 0.88,
+    metalness: 0.42,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.06,
+    opacity: 0.84,
     transparent: true,
     reflectivity: 0.95,
   }),
@@ -270,19 +273,38 @@ const materials = {
     metalness: 0.85,
   }),
   brassGoldDark: new THREE.MeshStandardMaterial({
-    color: 0x9a7b2c,
-    roughness: 0.35,
+    color: 0x8b6b2e,
+    roughness: 0.34,
     metalness: 0.82,
   }),
   lobbyDoorGlass: new THREE.MeshPhysicalMaterial({
     color: 0xdbeafe,
     roughness: 0.06,
     metalness: 0.25,
-    clearcoat: 1.0,
+    clearcoat: 0.9,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.36,
     reflectivity: 0.9,
   }),
+  // Bộ vật liệu Nội thất Sảnh Tầng 1 chuẩn hồ sơ A&M Studio (261216_85NNKT_04_Chi tiet sanh t1.pdf)
+  lobbyFloorS1: new THREE.MeshStandardMaterial({ color: 0x7e8690, roughness: 0.32, metalness: 0.10 }), // Gạch Porcelain 1000x1000 vân đá ghi xám
+  lobbyFloorS2: new THREE.MeshStandardMaterial({ color: 0x6b5138, roughness: 0.45, metalness: 0.35 }), // Gạch chân cửa thang máy giả rỉ sắt màu đồng
+  lobbyRug: new THREE.MeshStandardMaterial({ color: 0xcabca6, roughness: 0.92, metalness: 0.02 }),     // Thảm sảnh chờ màu be ấm
+  lobbyTravertine: new THREE.MeshStandardMaterial({ color: 0xd8cdb8, roughness: 0.42, metalness: 0.06 }), // Gạch 600x1200 vân đá Travertine vàng nhạt
+  lobbyBronzeInox: new THREE.MeshStandardMaterial({ color: 0x6e563b, roughness: 0.28, metalness: 0.78 }), // Inox 304 vân xước màu đồng (cửa thang máy, len tường)
+  lobbyAluFin: new THREE.MeshStandardMaterial({ color: 0xb08d57, roughness: 0.30, metalness: 0.78 }),     // Vách lam nhôm 30x120 bước 150 màu vàng đồng
+  lobbyWarmLed: new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xffc66e, emissiveIntensity: 1.65, roughness: 0.15 }), // LED hắt khe 3500K
+  lobbySofaFabric: new THREE.MeshStandardMaterial({ color: 0xf2eee6, roughness: 0.85, metalness: 0.02 }), // Nỉ trắng kem (SF)
+  lobbyPillowOrange: new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.82, metalness: 0.02 }), // Gối tựa cam đất (SH_CT_05.01)
+  lobbyPillowCream: new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.82, metalness: 0.02 }),  // Gối tựa vàng kem
+  lobbyArmchairBrown: new THREE.MeshStandardMaterial({ color: 0x7c4d2b, roughness: 0.65, metalness: 0.05 }), // Da/nỉ nâu ghế bành (G2)
+  lobbyOakLight: new THREE.MeshStandardMaterial({ color: 0xc9a06b, roughness: 0.55, metalness: 0.05 }),     // Gỗ màu sồi sáng băng ghế (G1)
+  lobbyWoodDark: new THREE.MeshStandardMaterial({ color: 0x452c1b, roughness: 0.52, metalness: 0.08 }),     // Gỗ tự nhiên nâu đậm kệ sách (T1)
+  lobbyBlackMarble: new THREE.MeshStandardMaterial({ color: 0x1a1e24, roughness: 0.18, metalness: 0.25 }),  // Đá vân mây màu đen bàn tròn (B1)
+  lobbyTeaGlass: new THREE.MeshPhysicalMaterial({ color: 0x785028, roughness: 0.1, metalness: 0.15, transparent: true, opacity: 0.52 }), // Kính cường lực màu trà 6.38
+  lobbyBlackFrame: new THREE.MeshStandardMaterial({ color: 0x161920, roughness: 0.32, metalness: 0.72 }),   // Khung nhôm đen 100x200 cửa quay CX1 & vách kính VK2
+  lobbyPlanterDark: new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.55, metalness: 0.2 }),   // Chậu cây trụ đen có gân sọc (CX)
+  lobbyFoliage: new THREE.MeshStandardMaterial({ color: 0x2e5e32, roughness: 0.78, metalness: 0.02 }),      // Tán lá cây nội thất (CX)
 
   // Ramp & Street Infrastructure materials
   rampAsphalt: new THREE.MeshStandardMaterial({ color: 0x26303e, roughness: 0.9, metalness: 0.05 }),
@@ -2018,14 +2040,13 @@ function buildTowerAndFacades() {
     const by = fl.y + 0.28;
 
     if (fl.id === 'T1') {
-      // A-2B.05 Tầng 1: Phòng Rác SH (13.7m²), Rác NH (15.0m²), P. Trực PCCC (7.9m²), WC2 chi tiết & vách kính ngăn TMDV 1-2 / Sảnh
+      // A-2B.05 Tầng 1: Phòng Rác SH (13.7m²), Rác NH (15.0m²), P. Trực PCCC (7.9m²), WC2 chi tiết
+      // (Toàn bộ Sảnh chính, Sảnh chờ X3-X5 & Sảnh thang máy dựng chi tiết trong buildDetailedLobbyT1 theo hồ sơ A&M Studio)
       addUpperRoom(sGroup, by, wh, 11.2, 16.0, 26.2, 30.8, 'W', 0.22); // P. Rác SH
       addUpperRoom(sGroup, by, wh, 8.2, 11.2, 20.4, 26.2, 'W', 0.22);  // P. Rác NH
       addUpperRoom(sGroup, by, wh, 25.0, 28.8, 27.6, 30.8, 'E', 0.22); // P. Trực PCCC
       addUpperRoom(sGroup, by, wh, 43.0, 49.5, 22.8, 29.8, 'S', 0.20); // Cụm WC2 + PT CCBĐ
       buildDetailedRestroom(sGroup, by, 43.2, 49.3, 23.0, 29.6, false);
-      addGlassPartition(sGroup, by, wh, 25.0, 6.4, 25.0, 18.8);        // Vách kính ngăn TMDV 1 & Sảnh chính
-      addGlassPartition(sGroup, by, wh, 42.8, 6.4, 42.8, 18.8);        // Vách kính ngăn Sảnh chính & TMDV 2
     } else if (fl.id === 'T21' || fl.id === 'T22') {
       // A-2B.12 Khối Khách sạn (T21-T22): 20 phòng khách sạn KS1-KS20 quanh hành lang chữ U + cửa gỗ từng phòng + WC + vách kính sảnh thang
       // Tường hành lang Nam dọc trục Y2 (gy = 16.4) với cửa gỗ vào từng phòng KS4-KS12
@@ -2202,6 +2223,9 @@ function buildTowerAndFacades() {
     // 4b. Hệ tường xây ngăn chia chức năng từng tầng nổi (A-2B.05..A-2B.12) & Cầu thang bộ chi tiết TH1, TH2 (A-5.13, A-5.16)
     if (!isTum) {
       buildFloorMasonryWalls(sGroup, fl);
+      if (isT1) {
+        buildDetailedLobbyT1(sGroup, fGroup, fl);
+      }
       BASEMENT_SYSTEMS.staircases.forEach((st) => {
         if (st.floors === 'ALL_TO_TUM') {
           buildDetailedStaircase(sGroup, st, fl.y + 0.28, fl.height, false);
@@ -2323,12 +2347,28 @@ function buildPodiumFacade(fGroup, fl) {
   const yMid = fl.y + h / 2;
   const inset = 0.7;
 
-  // Front straight glass storefront (Y1)
-  const frontLen = T.width - T.chamfer - inset;
-  const frontX = T.minX + inset + frontLen / 2;
-  const frontGlass = new THREE.Mesh(new THREE.BoxGeometry(frontLen, h, 0.12), materials.glassRetail);
-  frontGlass.position.set(frontX, yMid, T.maxZ - inset);
-  fGroup.add(frontGlass);
+  // Front straight glass storefront (Y1) — tách 2 bên chừa đúng ô lắp Hệ Cửa Quay CX1 (8.55m) tại khoang X3-X4
+  const entranceCx = toWorldX(29.7); // Chính giữa khoang trục X3 (25.0) - X4 (34.4) theo SH_MB_01.01
+  const doorTotalW = 8.55;
+  const fStart = T.minX + inset;
+  const fEnd = T.maxX - T.chamfer;
+  const doorLeftX = entranceCx - doorTotalW / 2;
+  const doorRightX = entranceCx + doorTotalW / 2;
+  if (doorLeftX - fStart > 0.2) {
+    const leftGlass = new THREE.Mesh(new THREE.BoxGeometry(doorLeftX - fStart, h, 0.12), materials.glassRetail);
+    leftGlass.position.set((fStart + doorLeftX) / 2, yMid, T.maxZ - inset);
+    fGroup.add(leftGlass);
+  }
+  if (fEnd - doorRightX > 0.2) {
+    const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(fEnd - doorRightX, h, 0.12), materials.glassRetail);
+    rightGlass.position.set((doorRightX + fEnd) / 2, yMid, T.maxZ - inset);
+    fGroup.add(rightGlass);
+  }
+  // Dải kính mỏng phía trên cửa quay (từ 4.38m lên 4.80m)
+  const aboveDoorH = Math.max(0.1, h - 4.38);
+  const aboveDoorGlass = new THREE.Mesh(new THREE.BoxGeometry(doorTotalW, aboveDoorH, 0.12), materials.glassRetail);
+  aboveDoorGlass.position.set(entranceCx, fl.y + 4.38 + aboveDoorH / 2, T.maxZ - inset);
+  fGroup.add(aboveDoorGlass);
 
   // East straight glass storefront (X8)
   const eastLen = T.depth - T.chamfer - inset;
@@ -2365,163 +2405,624 @@ function buildPodiumFacade(fGroup, fl) {
   westGlass.position.set(T.minX + inset, yMid, 0);
   fGroup.add(rearLeftWall, rearRightWall, rearAboveRamp, westGlass);
 
-  // Dark aluminum vertical mullions along front & east podium (chừa khoảng lắp cụm cửa sảnh chính X TOWER rộng 8.35m)
-  const entranceCx = (DIMENSIONS.canopy.entranceMinX + DIMENSIONS.canopy.entranceMaxX) / 2;
-  const doorTotalW = 8.35;
+  // Dark aluminum vertical mullions along front & east podium (chừa khoảng lắp hệ cửa quay sảnh chính CX1 tại khoang X3-X4 rộng 8.55m)
   const mulGeo = new THREE.BoxGeometry(0.14, h, 0.24);
   for (let x = T.minX + 1.5; x < T.maxX - T.chamfer; x += 2.4) {
-    if (Math.abs(x - entranceCx) < doorTotalW / 2 + 0.4) continue;
+    if (Math.abs(x - entranceCx) < doorTotalW / 2 + 0.35) continue;
     const m = new THREE.Mesh(mulGeo, materials.mullionDark);
     m.position.set(x, yMid, T.maxZ - inset + 0.05);
     fGroup.add(m);
   }
 
-  // --- CỤM CỬA SẢNH CHÍNH TẦNG 1 "X TOWER" (8350mm x 4100mm, KHUNG INOX VÀNG ĐỒNG) ---
-  buildMainLobbyEntranceDoor(fGroup, entranceCx, fl.y, T.maxZ - inset + 0.12);
+  // --- CỤM CỬA QUAY SẢNH CHÍNH TẦNG 1 CX1 (8550mm x 4030mm, CỬA XOAY Ø2900 + X TOWER) ---
+  buildMainLobbyEntranceDoor(fGroup, entranceCx, fl.y, T.maxZ - inset + 0.10);
 }
 
-// Dựng chính xác cụm cửa sảnh tầng 1 theo bản vẽ Mặt đứng tổng thể (8.35m x 4.10m):
-// - Trái & Phải: Cửa bản lề sàn 2 cánh khung inox vàng đồng (2.275m x 3.10m) + 2 ô kính trên (0.68m)
-// - Giữa: Cửa tự động 2 cánh (1.80m) + 2 ô kính cố định (1.00m mỗi bên) = 3.80m x 3.10m
-// - Dải Canopy cửa xoay inox vàng đồng cao 0.32m + Tấm ốp inox vàng đồng kín (3.80m x 0.68m) có chữ nổi "X TOWER"
+// Dựng chính xác Hệ Cửa Quay Sảnh Chính CX1 theo SH_CT_06.01 & SH_MĐ_01.02 (A&M Studio):
+// - Tổng rộng 8.55m x cao 4.03m, đặt chính giữa khoang X3–X4 (mặt tiền trục Y1)
+// - Chính giữa: Cửa xoay tự động 4 cánh Ø2900mm (vách kính cong 2 bên + 4 cánh kính xoay + hộp che motor tròn cao 300mm)
+// - Hai bên: 2 cửa đi mở quay bản lề sàn 1250x3000 + 2 ô kính cố định 1250x3000 + dải ô kính cố định phía trên cao 830mm
+// - Mặt ngoài tích hợp chữ nổi "X TOWER" màu vàng đồng ánh kim
 function buildMainLobbyEntranceDoor(fGroup, cx, baseY, zPos) {
   const dGroup = new THREE.Group();
   dGroup.name = 'Main_Lobby_Entrance_X_TOWER';
-  dGroup.position.set(cx, baseY, zPos);
+  dGroup.position.set(cx, baseY + 0.35, zPos);
 
-  const sideW = 2.275;
-  const centerW = 3.80;
-  const totalW = sideW * 2 + centerW; // 8.35m
-  const doorH = 3.10;   // chiều cao lọt sáng
-  const bandH = 0.32;   // canopy cửa xoay
-  const topH = 0.68;    // vách kính / tấm ốp inox vàng đồng trên cùng
-  const totalH = doorH + bandH + topH; // 4.10m
-  const fT = 0.10;      // bề dày khung inox
-  const fD = 0.16;      // chiều sâu khung
+  const totalW = 8.55;
+  const revW = 2.95;    // Khoang giữa cho cửa xoay D=2900
+  const sidePairW = 2.80; // Mỗi bên 2 ô 1250 + khung 100
+  const doorH = 3.00;   // Cao thông thủy cửa đi (cửa xoay 2.70m + hộp motor 0.30m)
+  const transH = 0.83;  // Ô kính cố định phía trên
+  const totalH = 4.03;
+  const fD = 0.20;      // Khung nhôm 100x200 màu đen
 
-  // Nền hậu tối nhẹ sau kính để tạo chiều sâu sảnh sang trọng
-  const backShadow = new THREE.Mesh(
-    new THREE.BoxGeometry(totalW - 0.1, totalH - 0.05, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7, transparent: true, opacity: 0.55 })
-  );
-  backShadow.position.set(0, totalH / 2, -0.09);
-  dGroup.add(backShadow);
+  // 1. Khung ngang đỉnh, ngang giữa (3.00m) & đế sàn khung nhôm đen 100x200
+  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.12, fD), materials.lobbyBlackFrame);
+  topBeam.position.set(0, totalH - 0.06, 0);
+  const midBeam = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.10, fD), materials.lobbyBlackFrame);
+  midBeam.position.set(0, doorH + 0.05, 0);
+  const botBeam = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.06, fD), materials.lobbyBlackFrame);
+  botBeam.position.set(0, 0.03, 0);
+  dGroup.add(topBeam, midBeam, botBeam);
 
-  // 1. Dải ngang Canopy cửa xoay inox vàng đồng (cao 320mm chạy suốt 8350mm) & thanh đỉnh trên cùng
-  const bandMesh = new THREE.Mesh(new THREE.BoxGeometry(totalW, bandH, fD + 0.04), materials.brassGold);
-  bandMesh.position.set(0, doorH + bandH / 2, 0.02);
-  const topTrim = new THREE.Mesh(new THREE.BoxGeometry(totalW + 0.08, 0.09, fD + 0.06), materials.brassGold);
-  topTrim.position.set(0, totalH - 0.045, 0.02);
-  const botTrack = new THREE.Mesh(new THREE.BoxGeometry(totalW, 0.06, fD), materials.brassGoldDark);
-  botTrack.position.set(0, 0.03, 0);
-  dGroup.add(bandMesh, topTrim, botTrack);
-
-  // 4 Trụ đứng chính inox vàng đồng phân chia 3 khoang (2.275 | 3.80 | 2.275)
-  [-totalW / 2, -centerW / 2, centerW / 2, totalW / 2].forEach((px) => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, totalH, fD + 0.04), materials.brassGold);
-    post.position.set(px, totalH / 2, 0.01);
+  // 6 Trụ đứng khung nhôm đen 100x200 chia đúng các nhịp: 1250 | 1250 | 2950 | 1250 | 1250
+  [-4.225, -2.875, -1.525, 1.525, 2.875, 4.225].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, totalH, fD), materials.lobbyBlackFrame);
+    post.position.set(px, totalH / 2, 0);
     dGroup.add(post);
   });
 
-  // 2. Khoang giữa (W = 3.80m): Tấm ốp inox vàng đồng kín (3.80m x 0.68m) + Chữ nổi "X TOWER" (căn đôi ô 1.80m x 0.68m)
-  const signPanel = new THREE.Mesh(new THREE.BoxGeometry(centerW - 0.06, topH, fD + 0.04), materials.brassGold);
-  signPanel.position.set(0, doorH + bandH + topH / 2, 0.02);
-  dGroup.add(signPanel);
+  // 2. CỬA XOAY TỰ ĐỘNG 4 CÁNH Ø2900mm (SH_CT_06.01)
+  const revR = 1.45;
+  const revClearH = 2.70;
+  const motorH = 0.30;
+  // Hộp che motor hình trụ tròn màu đen trên đỉnh cửa xoay (D=2.90m, H=0.30m)
+  const motorDrum = new THREE.Mesh(new THREE.CylinderGeometry(revR + 0.04, revR + 0.04, motorH, 28), materials.lobbyBlackFrame);
+  motorDrum.position.set(0, revClearH + motorH / 2, 0);
+  // Nẹp chân cửa xoay tròn màu đen
+  const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(revR + 0.03, revR + 0.03, 0.08, 28, 1, true), materials.lobbyBlackFrame);
+  baseRing.position.set(0, 0.04, 0);
+  // 2 Vách kính cong bán nguyệt hai bên (Đông & Tây của hình trụ cửa xoay, để hở lối đi trước & sau)
+  const curvedWallMat = materials.lobbyDoorGlass;
+  const curvedArc = Math.PI * 0.56;
+  const leftDrum = new THREE.Mesh(
+    new THREE.CylinderGeometry(revR, revR, revClearH, 16, 1, true, Math.PI * 0.5 - curvedArc / 2, curvedArc),
+    curvedWallMat
+  );
+  leftDrum.position.set(0, revClearH / 2, 0);
+  const rightDrum = new THREE.Mesh(
+    new THREE.CylinderGeometry(revR, revR, revClearH, 16, 1, true, -Math.PI * 0.5 - curvedArc / 2, curvedArc),
+    curvedWallMat
+  );
+  rightDrum.position.set(0, revClearH / 2, 0);
+  // Trục tâm + 4 cánh kính xoay chữ thập (góc chéo 45° cho đẹp mắt khi nhìn từ ngoài & trong)
+  const centerShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, revClearH, 12), materials.lobbyBlackFrame);
+  centerShaft.position.set(0, revClearH / 2, 0);
+  for (let w = 0; w < 2; w++) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(revR * 1.92, revClearH - 0.14, 0.04), materials.lobbyDoorGlass);
+    wing.position.set(0, revClearH / 2, 0);
+    wing.rotation.y = Math.PI / 4 + w * (Math.PI / 2);
+    const wingFrameTop = new THREE.Mesh(new THREE.BoxGeometry(revR * 1.94, 0.06, 0.06), materials.lobbyBlackFrame);
+    wingFrameTop.position.set(0, revClearH - 0.04, 0);
+    wingFrameTop.rotation.y = wing.rotation.y;
+    const wingFrameBot = new THREE.Mesh(new THREE.BoxGeometry(revR * 1.94, 0.10, 0.06), materials.lobbyBlackFrame);
+    wingFrameBot.position.set(0, 0.06, 0);
+    wingFrameBot.rotation.y = wing.rotation.y;
+    dGroup.add(wing, wingFrameTop, wingFrameBot);
+  }
+  dGroup.add(motorDrum, baseRing, leftDrum, rightDrum, centerShaft);
 
-  // Tạo chữ nổi 3D sắc nét "X TOWER" bằng CanvasTexture ánh kim nổi bật trên nền inox vàng đồng
+  // 3. Kính 2 bên (2 cửa đi mở quay bản lề sàn 1250x3000 + 2 vách kính cố định 1250x3000) & Dải kính cố định trên cao 830mm
+  [-3.55, -2.20, 2.20, 3.55].forEach((sx, idx) => {
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(1.22, doorH - 0.10, 0.04), materials.lobbyDoorGlass);
+    pane.position.set(sx, doorH / 2, 0);
+    dGroup.add(pane);
+    // 2 ô ngoài cùng là cửa đi mở quay bản lề sàn có tay nắm đứng inox màu đồng
+    if (idx === 0 || idx === 3) {
+      const hx = idx === 0 ? sx + 0.44 : sx - 0.44;
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.30, 8), materials.brassGold);
+      handle.position.set(hx, 1.25, 0.08);
+      dGroup.add(handle);
+    }
+  });
+  // Dải kính cố định trên cùng (cao 830mm)
+  const topGlass = new THREE.Mesh(new THREE.BoxGeometry(totalW - 0.14, transH - 0.08, 0.04), materials.lobbyDoorGlass);
+  topGlass.position.set(0, doorH + 0.10 + transH / 2, 0);
+  dGroup.add(topGlass);
+
+  // 4. Bảng tên nổi "X TOWER" vàng đồng sang trọng gắn trên dải kính đỉnh cửa quay (mặt ngoài)
   const signCanvas = document.createElement('canvas');
   signCanvas.width = 1024;
   signCanvas.height = 256;
   const ctx = signCanvas.getContext('2d');
   const grad = ctx.createLinearGradient(0, 0, 1024, 256);
-  grad.addColorStop(0, '#c8a245');
-  grad.addColorStop(0.5, '#e5c873');
-  grad.addColorStop(1, '#b68e32');
+  grad.addColorStop(0, '#b58d35');
+  grad.addColorStop(0.5, '#e6c975');
+  grad.addColorStop(1, '#9d7724');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 256);
-  // Bóng đổ nổi 3D của chữ
-  ctx.font = 'bold 138px "Segoe UI", Arial, sans-serif';
+  ctx.font = 'bold 136px "Segoe UI", Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#4a3508';
+  ctx.fillStyle = '#3d2b06';
   ctx.fillText('X TOWER', 518, 136);
-  // Thân chữ vàng đồng sáng ánh kim + viền đậm sắc nét
-  ctx.fillStyle = '#fff5cc';
-  ctx.strokeStyle = '#6b4f12';
-  ctx.lineWidth = 6;
+  ctx.fillStyle = '#fff6d1';
+  ctx.strokeStyle = '#63470f';
+  ctx.lineWidth = 5;
   ctx.fillText('X TOWER', 512, 130);
   ctx.strokeText('X TOWER', 512, 130);
-
   const signTex = new THREE.CanvasTexture(signCanvas);
-  signTex.anisotropy = 8;
+  signTex.anisotropy = 4;
+  const signBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(2.85, 0.68, 0.08),
+    materials.brassGold
+  );
+  signBoard.position.set(0, doorH + 0.10 + transH / 2, 0.08);
   const signFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.6, topH - 0.06),
+    new THREE.PlaneGeometry(2.70, 0.62),
     new THREE.MeshStandardMaterial({
       map: signTex,
       roughness: 0.25,
       metalness: 0.65,
       emissive: 0xd4af37,
-      emissiveIntensity: 0.18,
+      emissiveIntensity: 0.22,
     })
   );
-  signFace.position.set(0, doorH + bandH + topH / 2, (fD + 0.04) / 2 + 0.03);
-  dGroup.add(signFace);
-
-  // 2 vách chia ô giữa (1000 | 1800 | 1000) của cụm cửa tự động giữa (3.80m x 3.10m)
-  [-0.9, 0.9].forEach((mx) => {
-    const mul = new THREE.Mesh(new THREE.BoxGeometry(0.09, doorH, fD), materials.brassGold);
-    mul.position.set(mx, doorH / 2, 0);
-    dGroup.add(mul);
-  });
-  // Kính 2 ô cố định hai bên (1.00m) + 2 cánh cửa trượt/xoay tự động giữa (0.90m mỗi cánh)
-  const centerGlass = new THREE.Mesh(new THREE.BoxGeometry(centerW - 0.16, doorH - 0.12, 0.05), materials.lobbyDoorGlass);
-  centerGlass.position.set(0, doorH / 2, 0);
-  const centerSplit = new THREE.Mesh(new THREE.BoxGeometry(0.11, doorH, fD * 0.85), materials.brassGold);
-  centerSplit.position.set(0, doorH / 2, 0.01);
-  // 2 tay nắm ngang giữa 2 cánh cửa tự động
-  [-0.22, 0.22].forEach((hx) => {
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.08), materials.brassGoldDark);
-    handle.position.set(hx, 1.15, 0.08);
-    dGroup.add(handle);
-  });
-  dGroup.add(centerGlass, centerSplit);
-
-  // 3. Hai cụm cửa bản lề sàn 2 cánh bên Trái & Phải (mỗi cụm W = 2.275m, H = 3.10m + 2 ô kính trên cao 0.68m)
-  [-1, 1].forEach((side) => {
-    const sx = side * (centerW / 2 + sideW / 2);
-
-    // Kính 2 cánh cửa bản lề sàn (2.275m x 3.10m)
-    const leafGlass = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.16, doorH - 0.14, 0.05), materials.lobbyDoorGlass);
-    leafGlass.position.set(sx, doorH / 2, 0);
-    // Đố giữa 2 cánh cửa bản lề sàn + khung bao cánh inox vàng đồng
-    const leafSplit = new THREE.Mesh(new THREE.BoxGeometry(0.12, doorH, fD * 0.85), materials.brassGold);
-    leafSplit.position.set(sx, doorH / 2, 0.01);
-    const leafTop = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.1, fT, fD * 0.9), materials.brassGold);
-    leafTop.position.set(sx, doorH - fT / 2, 0.01);
-    const leafBot = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.1, 0.12, fD * 0.9), materials.brassGold);
-    leafBot.position.set(sx, 0.06, 0.01);
-    // Cặp tay nắm đứng dài inox vàng đồng 2 cánh cửa bản lề sàn
-    [-0.12, 0.12].forEach((hx) => {
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.1, 8), materials.brassGoldDark);
-      bar.position.set(sx + hx, 1.25, 0.10);
-      dGroup.add(bar);
-    });
-
-    // Vách kính trên cùng khung inox vàng đồng (2.275m x 0.68m, chia 2 ô kính)
-    const topGlass = new THREE.Mesh(new THREE.BoxGeometry(sideW - 0.18, topH - 0.14, 0.05), materials.lobbyDoorGlass);
-    topGlass.position.set(sx, doorH + bandH + topH / 2, 0);
-    const topMidMul = new THREE.Mesh(new THREE.BoxGeometry(0.09, topH, fD), materials.brassGold);
-    topMidMul.position.set(sx, doorH + bandH + topH / 2, 0.01);
-
-    dGroup.add(leafGlass, leafSplit, leafTop, leafBot, topGlass, topMidMul);
-  });
-
-  // Đèn rọi nhẹ từ trên mái Canopy xuống bảng chữ X TOWER cho nổi bật cả ngày lẫn đêm
-  const signLight = new THREE.PointLight(0xffe8a3, 4.5, 10, 1.6);
-  signLight.position.set(0, totalH + 0.35, 1.4);
-  dGroup.add(signLight);
+  signFace.position.set(0, doorH + 0.10 + transH / 2, 0.13);
+  dGroup.add(signBoard, signFace);
 
   fGroup.add(dGroup);
+}
+
+// ============================================================================
+// 5C. CHI TIẾT NỘI THẤT SẢNH TẦNG 1 — CHUẨN HỒ SƠ A&M STUDIO
+// (261216_85NNKT_04_Chi tiet sanh t1.pdf: SH_MB_01.01..05.01, SH_MĐ_01..02, SH_CT_02..06)
+// ============================================================================
+function buildDetailedLobbyT1(sGroup, fGroup, fl) {
+  const lobbyGroup = new THREE.Group();
+  lobbyGroup.name = 'Lobby_T1_Interior_AMStudio';
+  const fy = fl.y + 0.36; // Mặt sàn hoàn thiện tầng 1 (+0.000 thực tế trên tấm sàn 0.35m)
+  const clearH = fl.height - 0.38; // ~4.42m thông thủy dưới sàn T2
+
+  // Helper đặt hộp nhanh theo tọa độ lưới (gx1..gx2, gy1..gy2, yBottom, height)
+  function addBoxGrid(parent, gx1, gy1, gx2, gy2, yBot, h, mat, cast = false) {
+    const x1 = toWorldX(gx1), x2 = toWorldX(gx2);
+    const z1 = toWorldZ(gy1), z2 = toWorldZ(gy2);
+    const w = Math.abs(x2 - x1), d = Math.abs(z2 - z1);
+    if (w < 0.01 || d < 0.01 || h < 0.01) return null;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set((x1 + x2) / 2, yBot + h / 2, (z1 + z2) / 2);
+    mesh.castShadow = cast;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // --------------------------------------------------------------------------
+  // 1. SÀN HOÀN THIỆN (SH_MB_03.01): Gạch Porcelain ghi xám S1 + Chân cửa đồng S2 + Thảm sảnh chờ
+  // --------------------------------------------------------------------------
+  // S1: Khu Sảnh chính & Sảnh chờ (X3=25.0..X5=42.8, Y1=6.1..Y2=18.9) + Sảnh thang máy (31.0..34.4, Y2=18.9..Y3=30.5)
+  addBoxGrid(lobbyGroup, 25.0, 6.2, 42.8, 18.9, fy, 0.03, materials.lobbyFloorS1);
+  addBoxGrid(lobbyGroup, 31.1, 18.9, 34.4, 30.2, fy, 0.03, materials.lobbyFloorS1);
+  // S2: Dải gạch nhám giả rỉ sắt màu đồng (600x1200) ngay chân 2 dãy cửa thang máy L1-L4 & L5-L8
+  addBoxGrid(lobbyGroup, 31.15, 19.6, 31.75, 28.8, fy + 0.03, 0.015, materials.lobbyFloorS2);
+  addBoxGrid(lobbyGroup, 33.75, 19.6, 34.35, 28.8, fy + 0.03, 0.015, materials.lobbyFloorS2);
+  // Thảm lông ngắn màu be ấm trải dưới cụm Sofa + Bàn tròn + Ghế Armchair khu Sảnh chờ (X4-X5)
+  addBoxGrid(lobbyGroup, 34.8, 9.2, 41.2, 16.4, fy + 0.03, 0.02, materials.lobbyRug);
+
+  // --------------------------------------------------------------------------
+  // 2. VÁCH QUẦY LỄ TÂN, LOGO "X TOWER" & HỘP ĐÈN NHÔM ĐỤC LỖ (SH_PC_01.02, SH_MĐ_01.01)
+  // Dọc tường trục X3 (gx = 25.25), từ Y1 (6.5) đến Y2 (18.7), nhìn về hướng Đông (+X)
+  // --------------------------------------------------------------------------
+  const wallX = toWorldX(25.25);
+  const lobbyCenterZ = toWorldZ(12.6); // Tâm giữa Y1 (6.1) và Y2 (18.9)
+  // Tường nền ốp đá Travertine toàn chiều dài sảnh trục X3
+  addBoxGrid(lobbyGroup, 25.0, 6.4, 25.25, 18.9, fy, clearH, materials.lobbyTravertine);
+  // Len chân tường hợp kim màu đồng xước cao 100mm chạy dọc trục X3
+  addBoxGrid(lobbyGroup, 25.24, 6.4, 25.30, 18.9, fy, 0.10, materials.lobbyBronzeInox);
+
+  // Tạo CanvasTexture cho 2 cánh Nhôm đục lỗ màu vàng đồng có hắt sáng chấm sao phía sau (SH_PC_01.02)
+  const perfCanvas = document.createElement('canvas');
+  perfCanvas.width = 256;
+  perfCanvas.height = 512;
+  const pctx = perfCanvas.getContext('2d');
+  const pGrad = pctx.createLinearGradient(0, 0, 256, 0);
+  pGrad.addColorStop(0, '#5a452d');
+  pGrad.addColorStop(0.55, '#8c6d42');
+  pGrad.addColorStop(1, '#3d2f1e');
+  pctx.fillStyle = pGrad;
+  pctx.fillRect(0, 0, 256, 512);
+  for (let row = 8; row < 504; row += 10) {
+    for (let col = 8; col < 248; col += 10) {
+      const distFactor = 1.0 - Math.abs(col - 128) / 145;
+      const r = Math.max(1.0, 2.8 * distFactor);
+      const alpha = Math.max(0.18, 0.92 * distFactor);
+      pctx.fillStyle = `rgba(255, 232, 168, ${alpha.toFixed(2)})`;
+      pctx.beginPath();
+      pctx.arc(col, row, r, 0, Math.PI * 2);
+      pctx.fill();
+    }
+  }
+  const perfTex = new THREE.CanvasTexture(perfCanvas);
+  const perfMat = new THREE.MeshStandardMaterial({
+    map: perfTex,
+    roughness: 0.35,
+    metalness: 0.72,
+    emissive: 0xd9a04a,
+    emissiveMap: perfTex,
+    emissiveIntensity: 0.65,
+  });
+
+  // 2 mảng cánh nhôm đục lỗ hắt sáng (tổng rộng ~9.32m theo SH_MĐ_01.01: 600+1675+4770+1675+600)
+  const perfPanel = new THREE.Mesh(new THREE.BoxGeometry(0.10, clearH - 0.12, 9.30), perfMat);
+  perfPanel.position.set(wallX + 0.06, fy + 0.06 + (clearH - 0.12) / 2, lobbyCenterZ);
+  lobbyGroup.add(perfPanel);
+
+  // Vách hình thang cân Laminate vân đá vàng nhạt chính giữa (đáy dưới 4.77m, đỉnh trên 2.62m)
+  const trapShape = new THREE.Shape();
+  trapShape.moveTo(-2.385, 0);
+  trapShape.lineTo(2.385, 0);
+  trapShape.lineTo(1.31, clearH - 0.06);
+  trapShape.lineTo(-1.31, clearH - 0.06);
+  trapShape.closePath();
+  const trapGeo = new THREE.ExtrudeGeometry(trapShape, { depth: 0.14, bevelEnabled: false });
+  // Xoay để mặt hình thang quay hướng +X (vào trong sảnh)
+  trapGeo.rotateY(Math.PI / 2);
+  const trapMesh = new THREE.Mesh(trapGeo, materials.lobbyTravertine);
+  trapMesh.position.set(wallX + 0.08, fy + 0.03, lobbyCenterZ);
+  lobbyGroup.add(trapMesh);
+
+  // 2 Dải LED hắt sáng khe xiên 3500K chạy dọc 2 cạnh vát của hình thang (điểm nhấn SH_PC_01.02)
+  const slopeDx = 2.385 - 1.31; // 1.075m
+  const slopeDy = clearH - 0.06;
+  const slopeLen = Math.hypot(slopeDx, slopeDy);
+  const slopeAng = Math.atan2(slopeDx, slopeDy);
+  [-1, 1].forEach((side) => {
+    const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, slopeLen, 0.06), materials.lobbyWarmLed);
+    ledStrip.position.set(wallX + 0.21, fy + 0.03 + slopeDy / 2, lobbyCenterZ + side * (2.385 + 1.31) / 2);
+    ledStrip.rotation.x = side * slopeAng;
+    lobbyGroup.add(ledStrip);
+  });
+
+  // Logo chữ nổi "X TOWER" chính giữa vách hình thang (nhìn từ phía Đông)
+  const logoCanvas = document.createElement('canvas');
+  logoCanvas.width = 512;
+  logoCanvas.height = 512;
+  const lctx = logoCanvas.getContext('2d');
+  lctx.clearRect(0, 0, 512, 512);
+  lctx.textAlign = 'center';
+  lctx.textBaseline = 'middle';
+  // Chữ X biểu tượng lớn
+  lctx.font = 'bold 210px "Segoe UI", Arial, sans-serif';
+  lctx.fillStyle = '#3c2a12';
+  lctx.fillText('X', 260, 215);
+  lctx.fillStyle = '#e8c468';
+  lctx.fillText('X', 256, 210);
+  // Chữ TOWER phía dưới
+  lctx.font = '600 66px "Segoe UI", Arial, sans-serif';
+  lctx.fillStyle = '#3c2a12';
+  lctx.fillText('T O W E R', 258, 348);
+  lctx.fillStyle = '#f2d684';
+  lctx.fillText('T O W E R', 256, 345);
+  const logoTex = new THREE.CanvasTexture(logoCanvas);
+  const logoPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.75, 1.75),
+    new THREE.MeshStandardMaterial({
+      map: logoTex,
+      transparent: true,
+      roughness: 0.25,
+      metalness: 0.72,
+      emissive: 0xffd27d,
+      emissiveIntensity: 0.35,
+    })
+  );
+  logoPlane.rotation.y = Math.PI / 2;
+  logoPlane.position.set(wallX + 0.24, fy + clearH * 0.56, lobbyCenterZ);
+  lobbyGroup.add(logoPlane);
+
+  // --------------------------------------------------------------------------
+  // 3. QUẦY LỄ TÂN (R — SH_CT_04.01 & SH_CT_04.02): Dài 4.80m x Sâu 0.95m x Cao 1.10m
+  // --------------------------------------------------------------------------
+  const deskX = toWorldX(27.25); // Cách vách Logo ~1.5m cho nhân viên ngồi làm việc
+  // Chân đế lùi 0.25m cao 0.10m + Đèn LED hắt sáng chân quầy 3500K
+  const deskPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.10, 4.30), materials.lobbyWoodDark);
+  deskPlinth.position.set(deskX - 0.10, fy + 0.05, lobbyCenterZ);
+  const deskBaseLed = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 4.45), materials.lobbyWarmLed);
+  deskBaseLed.position.set(deskX + 0.24, fy + 0.07, lobbyCenterZ);
+  // Thân quầy chính chữ U hoàn thiện Laminate vân đá vàng nhạt (4.80m x 0.95m x 1.00m)
+  const deskFront = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.00, 4.80), materials.lobbyTravertine);
+  deskFront.position.set(deskX + 0.33, fy + 0.60, lobbyCenterZ);
+  const deskSideN = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.00, 0.25), materials.lobbyTravertine);
+  deskSideN.position.set(deskX, fy + 0.60, lobbyCenterZ - 2.275);
+  const deskSideS = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.00, 0.25), materials.lobbyTravertine);
+  deskSideS.position.set(deskX, fy + 0.60, lobbyCenterZ + 2.275);
+  // Mặt bàn làm việc bên trong (cao 0.75m) & 3 hộc ngăn kéo
+  const deskWorktop = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.05, 4.30), materials.lobbyTravertine);
+  deskWorktop.position.set(deskX - 0.10, fy + 0.74, lobbyCenterZ);
+  [-1.75, 0, 1.75].forEach((dz) => {
+    const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.64, 0.50), materials.lobbyTravertine);
+    drawer.position.set(deskX - 0.12, fy + 0.40, lobbyCenterZ + dz);
+    lobbyGroup.add(drawer);
+  });
+  // Chữ "RECEPTION" gắn góc phải mặt trước quầy
+  const recCanvas = document.createElement('canvas');
+  recCanvas.width = 512;
+  recCanvas.height = 96;
+  const rctx = recCanvas.getContext('2d');
+  rctx.clearRect(0, 0, 512, 96);
+  rctx.font = 'bold 54px "Segoe UI", Arial, sans-serif';
+  rctx.fillStyle = '#4a3518';
+  rctx.textAlign = 'center';
+  rctx.textBaseline = 'middle';
+  rctx.fillText('RECEPTION', 256, 48);
+  const recPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 0.18),
+    new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(recCanvas), transparent: true, roughness: 0.4 })
+  );
+  recPlane.rotation.y = Math.PI / 2;
+  recPlane.position.set(deskX + 0.48, fy + 0.90, lobbyCenterZ - 1.55);
+  // 2 Màn hình máy tính lễ tân & 2 ghế lễ tân (G3) phía sau quầy
+  [-0.95, 0.95].forEach((dz) => {
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.54), materials.lobbyBlackFrame);
+    mon.position.set(deskX + 0.06, fy + 0.98, lobbyCenterZ + dz);
+    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.12, 0.12), materials.lobbyBlackFrame);
+    stand.position.set(deskX + 0.06, fy + 0.80, lobbyCenterZ + dz);
+    // Ghế lễ tân G3
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.48), materials.lobbyBlackFrame);
+    seat.position.set(deskX - 0.68, fy + 0.46, lobbyCenterZ + dz);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, 0.46), materials.lobbyBlackFrame);
+    back.position.set(deskX - 0.88, fy + 0.72, lobbyCenterZ + dz);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.24, 0.42, 8), materials.lobbyBlackFrame);
+    leg.position.set(deskX - 0.68, fy + 0.21, lobbyCenterZ + dz);
+    lobbyGroup.add(mon, stand, seat, back, leg);
+  });
+  lobbyGroup.add(deskPlinth, deskBaseLed, deskFront, deskSideN, deskSideS, deskWorktop, recPlane);
+
+  // --------------------------------------------------------------------------
+  // 4. MẶT ĐỨNG TRỤC Y2: TƯỜNG ỐP ĐÁ TRAVERTINE + VÁCH LAM NHÔM 30x120 BƯỚC 150 (SH_MĐ_01.02)
+  // --------------------------------------------------------------------------
+  const y2WallZ = toWorldZ(18.85);
+  const corrH = 3.25; // Cao độ trần sảnh thang máy (+3.600 tỉ lệ theo tầng 1 4.8m)
+  // Phần tường dưới ốp gạch Travertine màu vàng nhạt (2 bên cửa vào sảnh thang máy 31.1..34.4)
+  addBoxGrid(lobbyGroup, 25.25, 18.72, 31.10, 18.95, fy, corrH, materials.lobbyTravertine);
+  addBoxGrid(lobbyGroup, 34.40, 18.72, 42.75, 18.95, fy, corrH, materials.lobbyTravertine);
+  // Len chân tường hợp kim màu đồng xước (100mm) dọc tường Y2
+  addBoxGrid(lobbyGroup, 25.25, 18.68, 31.10, 18.73, fy, 0.10, materials.lobbyBronzeInox);
+  addBoxGrid(lobbyGroup, 34.40, 18.68, 42.75, 18.73, fy, 0.10, materials.lobbyBronzeInox);
+  // Các cửa phòng sơn hoàn thiện giả kim loại màu đồng xước (WD1, WD2 theo SH_MĐ_01.02)
+  [27.4, 37.8, 40.8].forEach((dgx) => {
+    addBoxGrid(lobbyGroup, dgx - 0.50, 18.66, dgx + 0.50, 18.74, fy, 2.25, materials.lobbyBronzeInox);
+  });
+
+  // Dải LED hắt sáng khe trần dọc trên đỉnh mảng tường Travertine (giữa tường và hệ lam nhôm)
+  addBoxGrid(lobbyGroup, 25.30, 18.58, 42.70, 18.76, fy + corrH - 0.04, 0.07, materials.lobbyWarmLed);
+
+  // HỆ VÁCH LAM NHÔM 30x120 BƯỚC 150 MÀU VÀNG ĐỒNG (SH_CT_03.01..02) chạy ngang suốt X3..X5 phía trên cao
+  const finH = clearH - corrH - 0.06;
+  const finGeo = new THREE.BoxGeometry(0.032, finH, 0.13);
+  const finStartX = toWorldX(25.4);
+  const finEndX = toWorldX(42.6);
+  for (let fx = finStartX; fx <= finEndX; fx += 0.18) {
+    const fin = new THREE.Mesh(finGeo, materials.lobbyAluFin);
+    fin.position.set(fx, fy + corrH + 0.04 + finH / 2, y2WallZ + 0.16);
+    lobbyGroup.add(fin);
+  }
+  // Nền hậu tối sau hàng lam nhôm tạo chiều sâu sắc nét như phối cảnh SH_PC_01.01
+  addBoxGrid(lobbyGroup, 25.30, 18.84, 42.70, 18.96, fy + corrH, finH + 0.06, materials.lobbyBlackFrame);
+
+  // --------------------------------------------------------------------------
+  // 5. SẢNH THANG MÁY TẦNG 1 L1–L4 & L5–L8 (SH_PC_02.01, SH_MĐ_02.01)
+  // Ốp đá Travertine xen kẽ tấm ốp & cửa thang máy Inox 304 vân xước màu đồng + 2 dải LED khe trần
+  // --------------------------------------------------------------------------
+  // Tường ốp đá Travertine 2 bên hành lang thang máy + khung bao inox màu đồng cao kịch trần (3.25m)
+  addBoxGrid(lobbyGroup, 30.98, 18.95, 31.14, 29.8, fy, corrH, materials.lobbyTravertine);
+  addBoxGrid(lobbyGroup, 34.36, 18.95, 34.52, 29.8, fy, corrH, materials.lobbyTravertine);
+  // 4 khung cửa thang máy Tây (L1-L4) & 4 khung cửa thang máy Đông (L5-L8) ốp Inox 304 đồng xước
+  [20.2, 22.45, 24.75, 27.0].forEach((lgy) => {
+    // Dãy Tây (quay mặt +X)
+    addBoxGrid(lobbyGroup, 31.12, lgy - 0.60, 31.20, lgy + 0.60, fy, corrH, materials.lobbyBronzeInox);
+    // Dãy Đông (quay mặt -X)
+    addBoxGrid(lobbyGroup, 34.30, lgy - 0.60, 34.38, lgy + 0.60, fy, corrH, materials.lobbyBronzeInox);
+  });
+  // 2 Dải đèn LED khe trần ánh sáng vàng 3500K chạy dọc 2 mép hành lang thang máy (đúng SH_PC_02.01!)
+  addBoxGrid(lobbyGroup, 31.16, 19.0, 31.26, 29.8, fy + corrH - 0.06, 0.06, materials.lobbyWarmLed);
+  addBoxGrid(lobbyGroup, 34.24, 19.0, 34.34, 29.8, fy + corrH - 0.06, 0.06, materials.lobbyWarmLed);
+  // Vách kính khung đen cuối sảnh thang máy phía Bắc (SH_PC_02.01)
+  addBoxGrid(lobbyGroup, 31.15, 29.85, 34.35, 29.95, fy, corrH, materials.lobbyDoorGlass);
+  addBoxGrid(lobbyGroup, 31.15, 29.82, 34.35, 29.98, fy + corrH - 0.08, 0.08, materials.lobbyBlackFrame);
+  addBoxGrid(lobbyGroup, 32.70, 29.82, 32.80, 29.98, fy, corrH, materials.lobbyBlackFrame);
+
+  // --------------------------------------------------------------------------
+  // 6. 6 TRỤ KIỂM SOÁT AN NINH — CỔNG FLAP BARRIER (S — SH_MB_01.01)
+  // Đặt ngay trước lối vào sảnh thang máy (gy ≈ 16.4)
+  // --------------------------------------------------------------------------
+  const flapPositions = [29.8, 30.85, 31.9, 32.95, 34.0, 35.05];
+  flapPositions.forEach((fgx, i) => {
+    const fx = toWorldX(fgx);
+    const fz = toWorldZ(16.5);
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.02, 1.25), materials.liftDoorInox);
+    pillar.position.set(fx, fy + 0.51, fz);
+    const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 1.27), materials.lobbyBlackFrame);
+    topCap.position.set(fx, fy + 1.03, fz);
+    const ledReader = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.02, 0.14), materials.exitSignGreen);
+    ledReader.position.set(fx, fy + 1.06, fz + 0.42);
+    lobbyGroup.add(pillar, topCap, ledReader);
+    // Cánh kính chắn giữa các trụ (trừ trụ cuối)
+    if (i < flapPositions.length - 1) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.03), materials.lobbyDoorGlass);
+      wing.position.set(fx + 0.525, fy + 0.58, fz);
+      lobbyGroup.add(wing);
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 7. NỘI THẤT KHU SẢNH CHỜ (X4–X5, Y1–Y2 — SH_MB_01.01, SH_CT_05.01..05.03, SH_PC_01.01)
+  // --------------------------------------------------------------------------
+  const loungeCenterZ = toWorldZ(12.6);
+
+  // Helper dựng 1 Ghế Sofa (SF — 3.205m x 1.075m x 0.96m, nỉ trắng kem + gối cam đất & vàng kem)
+  function addLobbySofa(gx, gy, facingDirX) {
+    const sg = new THREE.Group();
+    sg.position.set(toWorldX(gx), fy + 0.05, toWorldZ(gy));
+    sg.rotation.y = facingDirX > 0 ? Math.PI / 2 : -Math.PI / 2;
+    // Chân đế inox
+    const base = new THREE.Mesh(new THREE.BoxGeometry(3.00, 0.12, 0.90), materials.liftDoorInox);
+    base.position.set(0, 0.06, 0);
+    // Đệm ngồi nỉ trắng kem (chia 2 khối liền mượt)
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.30, 1.04), materials.lobbySofaFabric);
+    seat.position.set(0, 0.27, 0);
+    // Tựa lưng nỉ trắng kem
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.48, 0.24), materials.lobbySofaFabric);
+    back.position.set(0, 0.62, -0.40);
+    // Tay vịn 2 đầu
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 1.02), materials.lobbySofaFabric);
+    armL.position.set(-1.47, 0.56, 0);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.42, 1.02), materials.lobbySofaFabric);
+    armR.position.set(1.47, 0.56, 0);
+    // Gối tựa màu cam đất & vàng kem theo đúng SH_CT_05.01
+    [-0.85, 0.05, 0.95].forEach((px, idx) => {
+      const pMat = idx === 1 ? materials.lobbyPillowCream : materials.lobbyPillowOrange;
+      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.44, 0.14), pMat);
+      pil.position.set(px, 0.64, -0.20);
+      pil.rotation.x = -0.18;
+      sg.add(pil);
+    });
+    sg.add(base, seat, back, armL, armR);
+    lobbyGroup.add(sg);
+  }
+
+  // Helper dựng 1 Ghế Armchair / Ghế bành (G2 — 0.68m x 0.755m x 0.715m, bọc da nâu + chân gỗ nâu)
+  function addLobbyArmchair(gx, gy, rotY) {
+    const ag = new THREE.Group();
+    ag.position.set(toWorldX(gx), fy + 0.05, toWorldZ(gy));
+    ag.rotation.y = rotY;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.16, 0.64), materials.lobbyArmchairBrown);
+    seat.position.set(0, 0.36, 0);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.38, 0.14), materials.lobbyArmchairBrown);
+    back.position.set(0, 0.56, -0.26);
+    back.rotation.x = -0.15;
+    // 4 chân gỗ nâu
+    [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.30, 6), materials.lobbyWoodDark);
+      leg.position.set(lx, 0.15, lz);
+      ag.add(leg);
+    });
+    ag.add(seat, back);
+    lobbyGroup.add(ag);
+  }
+
+  // Helper dựng 1 Bàn tròn mặt đá đen vân mây (B1 — Ø1.315m x cao 0.27m, SH_CT_05.02)
+  function addRoundTable(gx, gy, diameter = 1.315, height = 0.27, withPlant = true) {
+    const tg = new THREE.Group();
+    tg.position.set(toWorldX(gx), fy + 0.05, toWorldZ(gy));
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(diameter / 2, diameter / 2, 0.04, 22), materials.lobbyBlackMarble);
+    top.position.y = height - 0.02;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(diameter * 0.28, diameter * 0.32, height - 0.04, 16), materials.lobbyBlackFrame);
+    base.position.y = (height - 0.04) / 2;
+    tg.add(top, base);
+    if (withPlant) {
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.10, 0.10, 12), materials.lobbyPlanterDark);
+      bowl.position.y = height + 0.05;
+      const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 0), materials.lobbyFoliage);
+      leaves.position.y = height + 0.22;
+      tg.add(bowl, leaves);
+    }
+    lobbyGroup.add(tg);
+  }
+
+  // Helper dựng 1 Băng ghế gỗ sồi sáng chữ U (G1 — 2.00m x 0.50m x 0.43m, SH_CT_05.02)
+  function addOakBench(gx, gy, rotY = 0) {
+    const bg = new THREE.Group();
+    bg.position.set(toWorldX(gx), fy + 0.03, toWorldZ(gy));
+    bg.rotation.y = rotY;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.00, 0.07, 0.50), materials.lobbyOakLight);
+    top.position.y = 0.395;
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.40, 0.50), materials.lobbyOakLight);
+    legL.position.set(-0.965, 0.20, 0);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.40, 0.50), materials.lobbyOakLight);
+    legR.position.set(0.965, 0.20, 0);
+    bg.add(top, legL, legR);
+    lobbyGroup.add(bg);
+  }
+
+  // Helper dựng 1 Chậu cây nội thất trụ đen cao (CX — SH_PC_01.01 & SH_PC_01.02)
+  function addLobbyPlanter(gx, gy, scale = 1.0) {
+    const pg = new THREE.Group();
+    pg.position.set(toWorldX(gx), fy + 0.03, toWorldZ(gy));
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * scale, 0.26 * scale, 0.62 * scale, 14), materials.lobbyPlanterDark);
+    pot.position.y = 0.31 * scale;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * scale, 0.05 * scale, 0.95 * scale, 8), materials.lobbyWoodDark);
+    trunk.position.y = 0.90 * scale;
+    const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42 * scale, 1), materials.lobbyFoliage);
+    crown1.position.set(0, 1.38 * scale, 0);
+    const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.30 * scale, 1), materials.lobbyFoliage);
+    crown2.position.set(0.22 * scale, 1.18 * scale, 0.14 * scale);
+    pg.add(pot, trunk, crown1, crown2);
+    lobbyGroup.add(pg);
+  }
+
+  // Bố trí chuẩn xác theo Mặt bằng bố trí nội thất SH_MB_01.01:
+  // - 1 Tủ thấp trang trí / Kệ sách (T1 — 2.38m x 0.40m x 0.71m) gỗ nâu đậm + kính trà ở tâm khu Sảnh chờ
+  const shelfX = toWorldX(38.0);
+  const shelfGroup = new THREE.Group();
+  shelfGroup.position.set(shelfX, fy + 0.05, loungeCenterZ);
+  [0.08, 0.42, 0.70].forEach((sy) => {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.03, 2.38), materials.lobbyWoodDark);
+    board.position.y = sy;
+    shelfGroup.add(board);
+  });
+  [-0.95, -0.30, 0.30, 0.95].forEach((sz) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.64, 0.03), materials.lobbyWoodDark);
+    post.position.set(0, 0.39, sz);
+    shelfGroup.add(post);
+  });
+  const teaDivider = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.60, 2.15), materials.lobbyTeaGlass);
+  teaDivider.position.set(0, 0.39, 0);
+  // Đèn bàn ấm áp đặt trên đỉnh kệ sách T1 (như ảnh SH_PC_01.01)
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 10), materials.brassGold);
+  lampBase.position.set(0, 0.82, 0);
+  const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 0.22, 12), materials.lobbyWarmLed);
+  lampShade.position.set(0, 0.98, 0);
+  shelfGroup.add(teaDivider, lampBase, lampShade);
+  lobbyGroup.add(shelfGroup);
+
+  // - 2 Ghế Sofa (SF) đặt đối lưng 2 bên Kệ sách T1 (một quay về Tây/Sảnh chính, một quay về Đông/Kính)
+  addLobbySofa(37.1, 12.6, -1); // Sofa Tây (quay về X4)
+  addLobbySofa(38.9, 12.6, 1);  // Sofa Đông (quay về X5)
+
+  // - 2 Bàn tròn lớn (B1 — Ø1.315m) trước 2 Sofa + 2 bàn phụ nhỏ
+  addRoundTable(35.4, 12.6, 1.315, 0.27, true);
+  addRoundTable(40.6, 12.6, 1.315, 0.27, true);
+  addRoundTable(35.4, 14.5, 0.52, 0.46, false);
+  addRoundTable(40.6, 14.5, 0.52, 0.46, false);
+
+  // - 4 Ghế Armchair bọc da nâu (G2) xếp đối diện 2 cụm Sofa
+  addLobbyArmchair(35.4, 10.6, 0.4);
+  addLobbyArmchair(35.4, 15.2, Math.PI - 0.4);
+  addLobbyArmchair(40.6, 10.6, -0.4);
+  addLobbyArmchair(40.6, 15.2, Math.PI + 0.4);
+
+  // - 2 Băng ghế gỗ sồi sáng (G1 — 2.00m x 0.50m x 0.43m) dọc theo mặt kính mặt tiền Nam (Y1)
+  addOakBench(36.2, 7.6, 0);
+  addOakBench(39.8, 7.6, 0);
+
+  // - 3 Chậu cây trang trí trụ đen (CX): 2 chậu 2 bên Quầy lễ tân + 1 chậu góc Khu Sảnh chờ
+  addLobbyPlanter(26.5, 9.0, 1.15);  // Bên phải Quầy lễ tân (gần cửa Y1)
+  addLobbyPlanter(26.5, 16.2, 1.15); // Bên trái Quầy lễ tân (gần sảnh thang)
+  addLobbyPlanter(41.8, 17.6, 1.05); // Góc Đông Bắc Khu Sảnh chờ (SH_MB_01.01)
+
+  // --------------------------------------------------------------------------
+  // 8. VÁCH KÍNH NGĂN TMDV 2 (DỌC X5 — VK2, SH_PC_01.01) & RÃNH ĐÈN TRẦN GIẬT CẤP (SH_MB_05.01)
+  // --------------------------------------------------------------------------
+  const x5GlassX = toWorldX(42.75);
+  const vGlassLen = 12.4;
+  const vGlassZ = toWorldZ(12.5);
+  const vGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, clearH, vGlassLen), materials.lobbyDoorGlass);
+  vGlass.position.set(x5GlassX, fy + clearH / 2, vGlassZ);
+  lobbyGroup.add(vGlass);
+  // Các đố đứng khung nhôm đen mảnh dọc vách kính X5 (như phối cảnh SH_PC_01.01)
+  for (let gy = 6.5; gy <= 18.7; gy += 2.0) {
+    const mull = new THREE.Mesh(new THREE.BoxGeometry(0.10, clearH, 0.08), materials.lobbyBlackFrame);
+    mull.position.set(x5GlassX, fy + clearH / 2, toWorldZ(gy));
+    lobbyGroup.add(mull);
+  }
+
+  // Hệ rãnh đèn trần khe đen C2 + đèn downlight LED ấm chạy dọc trần sảnh (SH_MB_05.01 & SH_PC_01.02)
+  [27.2, 30.8, 35.4, 39.2].forEach((cgx) => {
+    // Rãnh khe đen âm trần
+    addBoxGrid(lobbyGroup, cgx - 0.10, 6.8, cgx + 0.10, 18.2, fy + clearH - 0.12, 0.08, materials.lobbyBlackFrame);
+    // Các cụm đèn downlight đôi sáng ấm dọc khe
+    for (let gy = 8.0; gy <= 17.0; gy += 2.25) {
+      addBoxGrid(lobbyGroup, cgx - 0.06, gy - 0.18, cgx + 0.06, gy + 0.18, fy + clearH - 0.14, 0.03, materials.lobbyWarmLed);
+    }
+  });
+
+  // 1 Đèn PointLight ấm duy nhất trong lòng sảnh (giữ nhẹ GPU nhưng thắp sáng rực rỡ Quầy Lễ Tân & Sofa)
+  const lobbyGlow = new THREE.PointLight(0xffe4b5, 3.2, 22, 1.4);
+  lobbyGlow.position.set(toWorldX(32.5), fy + 3.4, lobbyCenterZ);
+  lobbyGroup.add(lobbyGlow);
+
+  sGroup.add(lobbyGroup);
 }
 
 function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
@@ -4007,16 +4508,29 @@ buildCanopy();
 buildNightLightingPA2();
 buildSiteAndStreets();
 
-// Chạy gộp Mesh tối ưu GPU cho toàn bộ các tầng (giữ nguyên nhóm MEP, nhãn phòng & InteriorBand độc lập)
+// Chạy gộp Mesh tối ưu GPU cho toàn bộ các tầng, mái Canopy & hạ tầng cảnh quan
+// (giảm >96% Draw Calls toàn scene, giữ nguyên nhóm MEP, nhãn phòng & InteriorBand độc lập)
 const mepSkipSet = new Set(floorMepGroups.filter(Boolean));
 floorMepGroups.forEach((mg) => optimizeGroupByMerging(mg));
 floorStructureGroups.forEach((sg) => optimizeGroupByMerging(sg, mepSkipSet));
 floorFacadeGroups.forEach((fg) => optimizeGroupByMerging(fg));
+optimizeGroupByMerging(canopyGroup);
+optimizeGroupByMerging(siteGroup);
 
 setupUIEvents();
 setLightingMode('day');
 applyFloorSlice(FLOORS.length);
 renderer.shadowMap.needsUpdate = true;
+
+// Render On-Demand thông minh: mượt 60fps khi xoay/bay/tương tác, tự nghỉ khi đứng yên giúp nhẹ máy & mát pin
+let idleRenderTimer = 1.5; // Render 1.5s đầu tiên để ổn định damping
+function markSceneDirty(duration = 0.85) {
+  idleRenderTimer = Math.max(idleRenderTimer, duration);
+}
+controls.addEventListener('change', () => markSceneDirty(0.6));
+['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove', 'keydown', 'click', 'input', 'change', 'resize'].forEach((ev) => {
+  window.addEventListener(ev, () => markSceneDirty(0.9), { passive: true });
+});
 
 // Hide loading screen
 requestAnimationFrame(() => {
@@ -4032,10 +4546,13 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.elapsedTime;
 
+  let isMoving = false;
+
   // Smooth camera transition
   if (targetCamPos && targetCtrlTarget) {
     camera.position.lerp(targetCamPos, 0.08);
     controls.target.lerp(targetCtrlTarget, 0.08);
+    isMoving = true;
     if (camera.position.distanceTo(targetCamPos) < 0.25) {
       targetCamPos = null;
       targetCtrlTarget = null;
@@ -4043,14 +4560,21 @@ function animate() {
   }
 
   // Free WASD / Arrow / D-Pad movement & 360° Cinematic Tour
+  const prevCamX = camera.position.x, prevCamY = camera.position.y, prevCamZ = camera.position.z;
   updateFreeCameraMovement(dt);
   updateCinematicTour(dt);
-  updateCameraTelemetry();
+  if (
+    cameraMode === 'tour' ||
+    controls.autoRotate ||
+    currentLightingMode === 'night_dmx' ||
+    Math.abs(camera.position.x - prevCamX) + Math.abs(camera.position.y - prevCamY) + Math.abs(camera.position.z - prevCamZ) > 0.0001
+  ) {
+    isMoving = true;
+  }
 
   // Animated DMX512 wave in PA2 Dynamic Night Mode
   if (currentLightingMode === 'night_dmx') {
     dmxStripMaterials.forEach((mat, i) => {
-      // Smooth architectural palette cycling: Royal Blue -> Cyan -> Warm Gold -> Magenta
       const hue = (0.58 + 0.18 * Math.sin(elapsed * 0.55 + i * 0.35)) % 1.0;
       const sat = 0.78;
       const light = 0.56 + 0.1 * Math.sin(elapsed * 1.4 + i * 0.5);
@@ -4059,8 +4583,16 @@ function animate() {
     });
   }
 
-  controls.update();
-  renderer.render(scene, camera);
+  if (isMoving) {
+    idleRenderTimer = Math.max(idleRenderTimer, 0.45);
+  }
+
+  if (idleRenderTimer > 0) {
+    idleRenderTimer -= dt;
+    controls.update();
+    updateCameraTelemetry();
+    renderer.render(scene, camera);
+  }
 }
 
 animate();

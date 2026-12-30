@@ -358,8 +358,16 @@ export const CAMERA_PRESETS = {
   },
   lobbyDoor: {
     label: 'Cửa sảnh X Tower',
-    pos: [-0.7, 3.0, 26.5],
-    target: [-0.7, 2.2, 13.0],
+    pos: [-4.5, 2.8, 25.5],
+    target: [-4.5, 2.2, 12.8],
+    sliceIndex: FLOORS.length,
+    showBasement: false,
+    lighting: 'day',
+  },
+  lobbyInterior: {
+    label: 'Nội thất Sảnh T1',
+    pos: [5.2, 1.9, 9.8],
+    target: [-6.8, 1.8, 4.2],
     sliceIndex: FLOORS.length,
     showBasement: false,
     lighting: 'day',
