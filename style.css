@@ -661,3 +661,157 @@ input[type='range'] {
     display: none;
   }
 }
+
+/* ============================================================================
+   CARTOON CHARACTER WALK HUD (Góc nhìn nhân vật hoạt hình đi bộ 360°)
+   ============================================================================ */
+.walk-hud {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 25;
+  display: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.walk-hud.active {
+  display: flex;
+}
+
+.walk-dpad {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 42px);
+  gap: 4px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(13, 19, 31, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+}
+
+.walk-key {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #f8fafc;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, transform 0.08s;
+}
+
+.walk-key:active,
+.walk-key.pressed {
+  background: rgba(56, 189, 248, 0.55);
+  transform: scale(0.94);
+}
+
+.walk-key.up { grid-column: 2; grid-row: 1; }
+.walk-key.left { grid-column: 1; grid-row: 2; }
+.walk-key.down { grid-column: 2; grid-row: 3; }
+.walk-key.right { grid-column: 3; grid-row: 2; }
+
+.walk-bar {
+  pointer-events: auto;
+  background: rgba(13, 19, 31, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  max-width: min(560px, calc(100vw - 175px));
+}
+
+.walk-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.walk-floor-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  padding: 4px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.walk-btn,
+.walk-tp {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.walk-btn:hover,
+.walk-tp:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.walk-btn.active {
+  background: rgba(56, 189, 248, 0.32);
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.walk-btn.walk-exit {
+  margin-left: auto;
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+.walk-hint {
+  font-size: 10px;
+  color: #94a3b8;
+  line-height: 1.3;
+}
+
+@media (max-width: 640px) {
+  .walk-hud {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    gap: 8px;
+  }
+  .walk-dpad {
+    grid-template-columns: repeat(3, 36px);
+    grid-template-rows: repeat(3, 36px);
+    padding: 4px;
+  }
+  .walk-bar {
+    padding: 6px 8px;
+    max-width: calc(100vw - 140px);
+  }
+  .walk-hint {
+    display: none;
+  }
+}

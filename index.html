@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mô hình 3D Tòa nhà 85 Ngụy Như Kon Tum</title>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <script type="importmap">
     {
       "imports": {
@@ -73,6 +73,7 @@
         <div class="section-title">Góc nhìn</div>
         <div class="btn-grid" id="camera-presets">
           <button class="btn-chip active" data-preset="overview">🏢 Tổng thể</button>
+          <button class="btn-chip highlight-warm" id="quick-walk-btn" type="button">🧍 Nhân vật đi bộ</button>
           <button class="btn-chip" data-preset="lobbyDoor">🚪 Sảnh X Tower</button>
           <button class="btn-chip highlight-warm" data-preset="lobbyInterior">🏛️ Nội thất Sảnh T1</button>
           <button class="btn-chip" data-preset="rearNW">🧭 Mặt sau</button>
@@ -101,7 +102,8 @@
         <div class="section-title">Camera</div>
         <div class="mode-tabs" id="camera-mode-tabs">
           <button class="mode-tab active" data-mode="orbit">Xoay</button>
-          <button class="mode-tab" data-mode="fly">Đi/Bay</button>
+          <button class="mode-tab" data-mode="walk">🧍 Đi bộ</button>
+          <button class="mode-tab" data-mode="fly">Bay</button>
           <button class="mode-tab" data-mode="tour">Tour</button>
         </div>
       </div>
@@ -187,6 +189,35 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=24"></script>
+  <!-- Cartoon Character Walk HUD (chỉ hiện khi bật chế độ Nhân vật đi bộ) -->
+  <div id="walk-hud" class="walk-hud" aria-hidden="true">
+    <div class="walk-dpad" id="walk-dpad">
+      <button class="walk-key up" data-walk="forward" title="Đi tới (W / ↑)">▲</button>
+      <button class="walk-key left" data-walk="left" title="Sang trái (A / ←)">◀</button>
+      <button class="walk-key down" data-walk="backward" title="Đi lùi (S / ↓)">▼</button>
+      <button class="walk-key right" data-walk="right" title="Sang phải (D / →)">▶</button>
+    </div>
+    <div class="walk-bar">
+      <div class="walk-bar-row">
+        <span class="walk-floor-badge" id="walk-floor-label">🧍 Tầng 1 (+0.4m)</span>
+        <button class="walk-btn" id="walk-floor-down" title="Xuống tầng dưới (Q)">⬇ Tầng</button>
+        <button class="walk-btn" id="walk-floor-up" title="Lên tầng trên (E)">⬆ Tầng</button>
+        <button class="walk-btn" id="walk-pov-btn" title="Đổi góc nhìn Sau lưng / Mắt nhân vật (V)">👁️ Sau lưng</button>
+        <button class="walk-btn" id="walk-sprint-btn" title="Bật/tắt chạy nhanh (Shift)">🏃 Chạy</button>
+        <button class="walk-btn walk-exit" id="walk-exit-btn" title="Thoát chế độ đi bộ">✕</button>
+      </div>
+      <div class="walk-bar-row walk-teleports">
+        <button class="walk-tp" data-tp="street">🛣️ Vỉa hè</button>
+        <button class="walk-tp" data-tp="lobby">🏛️ Sảnh T1</button>
+        <button class="walk-tp" data-tp="elev">🛗 Thang máy</button>
+        <button class="walk-tp" data-tp="b1">🅿️ Hầm B1</button>
+        <button class="walk-tp" data-tp="t12">📐 Sàn T12</button>
+        <button class="walk-tp" data-tp="roof">🌤️ Sân mái</button>
+      </div>
+      <div class="walk-hint">Kéo màn hình để xoay nhìn 360° • WASD / Mũi tên để đi bộ • Q/E đổi tầng • V đổi góc nhìn</div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js?v=25"></script>
 </body>
 </html>

@@ -669,6 +669,160 @@ input[type='range'] {
   }
 }
 
+/* ============================================================================
+   CARTOON CHARACTER WALK HUD (Góc nhìn nhân vật hoạt hình đi bộ 360°)
+   ============================================================================ */
+.walk-hud {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 14px;
+  z-index: 25;
+  display: none;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.walk-hud.active {
+  display: flex;
+}
+
+.walk-dpad {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  grid-template-rows: repeat(3, 42px);
+  gap: 4px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(13, 19, 31, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+}
+
+.walk-key {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #f8fafc;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, transform 0.08s;
+}
+
+.walk-key:active,
+.walk-key.pressed {
+  background: rgba(56, 189, 248, 0.55);
+  transform: scale(0.94);
+}
+
+.walk-key.up { grid-column: 2; grid-row: 1; }
+.walk-key.left { grid-column: 1; grid-row: 2; }
+.walk-key.down { grid-column: 2; grid-row: 3; }
+.walk-key.right { grid-column: 3; grid-row: 2; }
+
+.walk-bar {
+  pointer-events: auto;
+  background: rgba(13, 19, 31, 0.82);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  max-width: min(560px, calc(100vw - 175px));
+}
+
+.walk-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.walk-floor-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  padding: 4px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.walk-btn,
+.walk-tp {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #f1f5f9;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.walk-btn:hover,
+.walk-tp:hover {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.walk-btn.active {
+  background: rgba(56, 189, 248, 0.32);
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.walk-btn.walk-exit {
+  margin-left: auto;
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fecaca;
+}
+
+.walk-hint {
+  font-size: 10px;
+  color: #94a3b8;
+  line-height: 1.3;
+}
+
+@media (max-width: 640px) {
+  .walk-hud {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    gap: 8px;
+  }
+  .walk-dpad {
+    grid-template-columns: repeat(3, 36px);
+    grid-template-rows: repeat(3, 36px);
+    padding: 4px;
+  }
+  .walk-bar {
+    padding: 6px 8px;
+    max-width: calc(100vw - 140px);
+  }
+  .walk-hint {
+    display: none;
+  }
+}
+
 </style>
   <script type="importmap">
     {
@@ -738,6 +892,7 @@ input[type='range'] {
         <div class="section-title">Góc nhìn</div>
         <div class="btn-grid" id="camera-presets">
           <button class="btn-chip active" data-preset="overview">🏢 Tổng thể</button>
+          <button class="btn-chip highlight-warm" id="quick-walk-btn" type="button">🧍 Nhân vật đi bộ</button>
           <button class="btn-chip" data-preset="lobbyDoor">🚪 Sảnh X Tower</button>
           <button class="btn-chip highlight-warm" data-preset="lobbyInterior">🏛️ Nội thất Sảnh T1</button>
           <button class="btn-chip" data-preset="rearNW">🧭 Mặt sau</button>
@@ -766,7 +921,8 @@ input[type='range'] {
         <div class="section-title">Camera</div>
         <div class="mode-tabs" id="camera-mode-tabs">
           <button class="mode-tab active" data-mode="orbit">Xoay</button>
-          <button class="mode-tab" data-mode="fly">Đi/Bay</button>
+          <button class="mode-tab" data-mode="walk">🧍 Đi bộ</button>
+          <button class="mode-tab" data-mode="fly">Bay</button>
           <button class="mode-tab" data-mode="tour">Tour</button>
         </div>
       </div>
@@ -849,6 +1005,35 @@ input[type='range'] {
       <strong id="cam-mode-label">Xoay 360°</strong>
       <span id="cam-elev-readout"></span>
       <span id="cam-dir-readout"></span>
+    </div>
+  </div>
+
+  <!-- Cartoon Character Walk HUD (chỉ hiện khi bật chế độ Nhân vật đi bộ) -->
+  <div id="walk-hud" class="walk-hud" aria-hidden="true">
+    <div class="walk-dpad" id="walk-dpad">
+      <button class="walk-key up" data-walk="forward" title="Đi tới (W / ↑)">▲</button>
+      <button class="walk-key left" data-walk="left" title="Sang trái (A / ←)">◀</button>
+      <button class="walk-key down" data-walk="backward" title="Đi lùi (S / ↓)">▼</button>
+      <button class="walk-key right" data-walk="right" title="Sang phải (D / →)">▶</button>
+    </div>
+    <div class="walk-bar">
+      <div class="walk-bar-row">
+        <span class="walk-floor-badge" id="walk-floor-label">🧍 Tầng 1 (+0.4m)</span>
+        <button class="walk-btn" id="walk-floor-down" title="Xuống tầng dưới (Q)">⬇ Tầng</button>
+        <button class="walk-btn" id="walk-floor-up" title="Lên tầng trên (E)">⬆ Tầng</button>
+        <button class="walk-btn" id="walk-pov-btn" title="Đổi góc nhìn Sau lưng / Mắt nhân vật (V)">👁️ Sau lưng</button>
+        <button class="walk-btn" id="walk-sprint-btn" title="Bật/tắt chạy nhanh (Shift)">🏃 Chạy</button>
+        <button class="walk-btn walk-exit" id="walk-exit-btn" title="Thoát chế độ đi bộ">✕</button>
+      </div>
+      <div class="walk-bar-row walk-teleports">
+        <button class="walk-tp" data-tp="street">🛣️ Vỉa hè</button>
+        <button class="walk-tp" data-tp="lobby">🏛️ Sảnh T1</button>
+        <button class="walk-tp" data-tp="elev">🛗 Thang máy</button>
+        <button class="walk-tp" data-tp="b1">🅿️ Hầm B1</button>
+        <button class="walk-tp" data-tp="t12">📐 Sàn T12</button>
+        <button class="walk-tp" data-tp="roof">🌤️ Sân mái</button>
+      </div>
+      <div class="walk-hint">Kéo màn hình để xoay nhìn 360° • WASD / Mũi tên để đi bộ • Q/E đổi tầng • V đổi góc nhìn</div>
     </div>
   </div>
 
@@ -5506,13 +5691,78 @@ function setupUIEvents() {
     btn.addEventListener('pointercancel', stopMove);
   });
 
-  // Keyboard navigation (WASD / Arrow keys / Q / E / Space / Shift / 1-2-3)
+  // Quick "Nhân vật hoạt hình đi bộ" button in Camera Presets grid
+  const quickWalkBtn = document.getElementById('quick-walk-btn');
+  if (quickWalkBtn) {
+    quickWalkBtn.addEventListener('click', () => {
+      setCameraMode('walk');
+      teleportWalker('street');
+      // Thu gọn bảng điều khiển để màn hình rộng thoáng đi dạo ngay
+      const panel = document.getElementById('control-panel');
+      const openBtn = document.getElementById('open-panel-btn');
+      if (panel && !panel.classList.contains('collapsed')) {
+        panel.classList.add('collapsed');
+        if (openBtn) openBtn.style.display = 'inline-flex';
+      }
+    });
+  }
+
+  // Walk HUD controls (D-Pad, Floor Up/Down, POV 1st/3rd, Sprint, Teleports, Exit)
+  document.querySelectorAll('#walk-dpad .walk-key').forEach((btn) => {
+    const dir = btn.dataset.walk;
+    const startW = (ev) => {
+      ev.preventDefault();
+      btn.classList.add('pressed');
+      walkPadState[dir] = true;
+      markSceneDirty(1.0);
+    };
+    const stopW = () => {
+      btn.classList.remove('pressed');
+      walkPadState[dir] = false;
+    };
+    btn.addEventListener('pointerdown', startW);
+    btn.addEventListener('pointerup', stopW);
+    btn.addEventListener('pointerleave', stopW);
+    btn.addEventListener('pointercancel', stopW);
+  });
+
+  const walkDownBtn = document.getElementById('walk-floor-down');
+  if (walkDownBtn) walkDownBtn.addEventListener('click', () => changeWalkerFloor(-1));
+  const walkUpBtn = document.getElementById('walk-floor-up');
+  if (walkUpBtn) walkUpBtn.addEventListener('click', () => changeWalkerFloor(1));
+
+  const walkPovBtn = document.getElementById('walk-pov-btn');
+  if (walkPovBtn) walkPovBtn.addEventListener('click', () => toggleWalkerPOV());
+
+  const walkSprintBtn = document.getElementById('walk-sprint-btn');
+  if (walkSprintBtn) {
+    walkSprintBtn.addEventListener('click', () => {
+      walkerSprint = !walkerSprint;
+      walkSprintBtn.classList.toggle('active', walkerSprint);
+    });
+  }
+
+  const walkExitBtn = document.getElementById('walk-exit-btn');
+  if (walkExitBtn) walkExitBtn.addEventListener('click', () => setCameraMode('orbit'));
+
+  document.querySelectorAll('#walk-hud .walk-tp').forEach((btn) => {
+    btn.addEventListener('click', () => teleportWalker(btn.dataset.tp));
+  });
+
+  // Keyboard navigation (WASD / Arrow keys / Q / E / Space / Shift / 1-2-3-4 / V)
   window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     const code = e.code;
     if (code === 'Digit1') { setCameraMode('orbit'); return; }
-    if (code === 'Digit2') { setCameraMode('fly'); return; }
-    if (code === 'Digit3') { setCameraMode('tour'); return; }
+    if (code === 'Digit2') { setCameraMode('walk'); return; }
+    if (code === 'Digit3') { setCameraMode('fly'); return; }
+    if (code === 'Digit4') { setCameraMode('tour'); return; }
+
+    if (cameraMode === 'walk') {
+      if (code === 'KeyV' && !e.repeat) { toggleWalkerPOV(); return; }
+      if (code === 'KeyE' && !e.repeat) { changeWalkerFloor(1); return; }
+      if (code === 'KeyQ' && !e.repeat) { changeWalkerFloor(-1); return; }
+    }
 
     if (
       code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD' ||
@@ -5572,18 +5822,338 @@ function setupUIEvents() {
 }
 
 // ============================================================================
-// 12B. ADVANCED 360° CAMERA SYSTEM (ORBIT, FREE-FLY WALK, CINEMATIC TOUR)
+// 12B. ADVANCED 360° CAMERA SYSTEM + CARTOON WALKER CHARACTER (3RD & 1ST PERSON)
 // ============================================================================
-let cameraMode = 'orbit'; // 'orbit' | 'fly' | 'tour'
+let cameraMode = 'orbit'; // 'orbit' | 'walk' | 'fly' | 'tour'
 let cameraMoveSpeed = 32; // m/s
 let tourAngle = Math.PI * 0.25;
 const keyState = {};
 const padState = {};
+const walkPadState = {};
 
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _moveDelta = new THREE.Vector3();
+
+// --- NHÂN VẬT HOẠT HÌNH 3D ĐI BỘ THAM QUAN MỌI GÓC TÒA NHÀ ---
+let walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T1');
+if (walkerFloorIdx < 0) walkerFloorIdx = 4;
+let walkerFirstPerson = false;
+let walkerSprint = false;
+let walkerCycle = 0;
+let walkerHeading = Math.PI; // Mặc định quay mặt về phía Bắc (-Z, nhìn vào Cửa Sảnh X TOWER)
+const walkerPos = new THREE.Vector3(toWorldX(29.7), 0.36, 17.8);
+
+const walkerParts = {};
+const walkerRoot = createCartoonWalker();
+walkerRoot.visible = false;
+scene.add(walkerRoot);
+
+function createCartoonWalker() {
+  const root = new THREE.Group();
+  root.name = 'Cartoon_Walker_Character';
+
+  const matSkin = new THREE.MeshStandardMaterial({ color: 0xffd1b3, roughness: 0.65, metalness: 0.02 });
+  const matHair = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.75 });
+  const matJacket = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55, metalness: 0.08 });
+  const matShirt = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+  const matPants = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+  const matShoe = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 });
+  const matSole = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.55 });
+  const matPack = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5, metalness: 0.1 });
+  const matHelmet = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.3, metalness: 0.15 });
+  const matEye = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  const matEyeShine = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const matCheek = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.55 });
+  const matRing = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+
+  // Vòng sáng định vị dưới chân nhân vật
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 24), matRing);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.02;
+  root.add(ring);
+
+  // Thân chính nhún theo nhịp bước chân
+  const bodyGroup = new THREE.Group();
+  root.add(bodyGroup);
+  walkerParts.bodyGroup = bodyGroup;
+
+  // 2 Chân (khớp hông tại y = 0.68)
+  function makeLeg(sideX) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideX, 0.68, 0);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.56, 10), matPants);
+    leg.position.y = -0.28;
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.11, 0.28), matShoe);
+    shoe.position.set(0, -0.60, 0.05);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.04, 0.29), matSole);
+    sole.position.set(0, -0.65, 0.05);
+    pivot.add(leg, shoe, sole);
+    bodyGroup.add(pivot);
+    return pivot;
+  }
+  walkerParts.leftLeg = makeLeg(-0.12);
+  walkerParts.rightLeg = makeLeg(0.12);
+
+  // Thân áo khoác hoạt hình + cổ áo + balo kiến trúc màu cam vàng
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.21, 0.52, 12), matJacket);
+  torso.position.y = 0.94;
+  const shirtFront = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.44, 0.06), matShirt);
+  shirtFront.position.set(0, 0.95, 0.18);
+  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.15), matPack);
+  backpack.position.set(0, 0.96, -0.22);
+  const packPocket = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.05), matJacket);
+  packPocket.position.set(0, 0.87, -0.30);
+  bodyGroup.add(torso, shirtFront, backpack, packPocket);
+
+  // 2 Cánh tay (khớp vai tại y = 1.14)
+  function makeArm(sideX) {
+    const pivot = new THREE.Group();
+    pivot.position.set(sideX, 1.14, 0);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.40, 10), matJacket);
+    sleeve.position.y = -0.20;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), matSkin);
+    hand.position.y = -0.43;
+    pivot.add(sleeve, hand);
+    bodyGroup.add(pivot);
+    return pivot;
+  }
+  walkerParts.leftArm = makeArm(-0.25);
+  walkerParts.rightArm = makeArm(0.25);
+
+  // Đầu hoạt hình tròn đáng yêu + mắt to long lanh + mũ bảo hộ/nón kiến trúc vàng nổi bật
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 1.24, 0);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.08, 8), matSkin);
+  neck.position.y = 0.02;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 14), matSkin);
+  head.position.y = 0.22;
+  // Tóc sau gáy & hai bên
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.225, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), matHair);
+  hairBack.position.set(0, 0.24, -0.02);
+  hairBack.rotation.x = -0.25;
+  // Mũ bảo hộ kiến trúc sư màu vàng tươi (dễ thương & hợp chủ đề công trình 85 NNKT!)
+  const helmetDome = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), matHelmet);
+  helmetDome.position.y = 0.27;
+  const helmetBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.03, 18), matHelmet);
+  helmetBrim.position.set(0, 0.28, 0.04);
+  const helmetRidge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.34), matHelmet);
+  helmetRidge.position.set(0, 0.48, 0);
+  // Cặp mắt hoạt hình to tròn + đốm sáng + má hồng
+  [-0.08, 0.08].forEach((ex) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), matEye);
+    eye.position.set(ex, 0.22, 0.195);
+    const shine = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), matEyeShine);
+    shine.position.set(ex + 0.01, 0.232, 0.22);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), matCheek);
+    cheek.scale.set(1.2, 0.7, 0.5);
+    cheek.position.set(ex * 1.45, 0.17, 0.185);
+    headGroup.add(eye, shine, cheek);
+  });
+  headGroup.add(neck, head, hairBack, helmetDome, helmetBrim, helmetRidge);
+  bodyGroup.add(headGroup);
+  walkerParts.headGroup = headGroup;
+
+  return root;
+}
+
+function getWalkerFloorSurfaceY(idx) {
+  const fl = FLOORS[idx];
+  if (!fl) return 0.36;
+  if (fl.id === 'T1') return fl.y + 0.36;
+  if (fl.id === 'TUM') return fl.y + 4.55; // Đi dạo trên sân thượng mái Tum (+89.25m)
+  return fl.y + (fl.zone === 'basement' ? 0.25 : 0.30);
+}
+
+function updateWalkerHudLabel() {
+  const fl = FLOORS[walkerFloorIdx];
+  const el = document.getElementById('walk-floor-label');
+  if (el && fl) {
+    const yStr = fl.y >= 0 ? `+${fl.y.toFixed(1)}m` : `${fl.y.toFixed(1)}m`;
+    el.textContent = `🧍 ${fl.label} (${yStr})`;
+  }
+}
+
+function syncCameraToWalker(snapOffset = false) {
+  walkerRoot.position.copy(walkerPos);
+  walkerRoot.rotation.y = walkerHeading;
+  walkerRoot.visible = (cameraMode === 'walk') && !walkerFirstPerson;
+
+  const targetY = walkerPos.y + (walkerFirstPerson ? 1.58 : 1.38);
+  const newTarget = new THREE.Vector3(walkerPos.x, targetY, walkerPos.z);
+
+  if (snapOffset) {
+    const dirX = Math.sin(walkerHeading);
+    const dirZ = Math.cos(walkerHeading);
+    if (walkerFirstPerson) {
+      camera.position.set(walkerPos.x, targetY, walkerPos.z);
+      controls.target.set(walkerPos.x + dirX * 0.45, targetY - 0.02, walkerPos.z + dirZ * 0.45);
+    } else {
+      camera.position.set(walkerPos.x - dirX * 4.8, targetY + 1.45, walkerPos.z - dirZ * 4.8);
+      controls.target.copy(newTarget);
+    }
+  } else {
+    if (walkerFirstPerson) {
+      const lookDir = controls.target.clone().sub(camera.position).normalize();
+      camera.position.set(walkerPos.x, targetY, walkerPos.z);
+      controls.target.copy(camera.position).addScaledVector(lookDir, 0.45);
+    } else {
+      const offset = camera.position.clone().sub(controls.target);
+      controls.target.copy(newTarget);
+      camera.position.copy(newTarget).add(offset);
+    }
+  }
+  markSceneDirty(1.0);
+}
+
+function toggleWalkerPOV() {
+  walkerFirstPerson = !walkerFirstPerson;
+  const povBtn = document.getElementById('walk-pov-btn');
+  if (povBtn) {
+    povBtn.textContent = walkerFirstPerson ? '👁️ Mắt người (1st)' : '👁️ Sau lưng';
+    povBtn.classList.toggle('active', walkerFirstPerson);
+  }
+  controls.minDistance = walkerFirstPerson ? 0.2 : 1.4;
+  controls.maxDistance = walkerFirstPerson ? 0.8 : 45;
+  syncCameraToWalker(true);
+}
+
+function changeWalkerFloor(delta) {
+  const nextIdx = Math.max(0, Math.min(FLOORS.length - 1, walkerFloorIdx + delta));
+  if (nextIdx === walkerFloorIdx) return;
+  walkerFloorIdx = nextIdx;
+  const fl = FLOORS[walkerFloorIdx];
+  walkerPos.y = getWalkerFloorSurfaceY(walkerFloorIdx);
+
+  // Tự động điều chỉnh chế độ hầm/cắt tầng để nhân vật luôn nhìn rõ tầng đang đứng
+  if (fl.zone === 'basement') {
+    applyFloorSlice(walkerFloorIdx + 1);
+    const bToggle = document.getElementById('toggle-basement-cutaway');
+    if (bToggle && !bToggle.checked) {
+      bToggle.checked = true;
+      setBasementCutaway(true);
+    }
+  } else {
+    applyFloorSlice(FLOORS.length);
+    const bToggle = document.getElementById('toggle-basement-cutaway');
+    if (bToggle && bToggle.checked) {
+      bToggle.checked = false;
+      setBasementCutaway(false);
+    }
+  }
+
+  updateWalkerHudLabel();
+  syncCameraToWalker(false);
+}
+
+function teleportWalker(spot) {
+  if (cameraMode !== 'walk') setCameraMode('walk');
+  if (spot === 'street') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T1');
+    walkerPos.set(toWorldX(29.7), 0.0, 21.5); // Sân đón trước cửa xoay X TOWER
+    walkerHeading = Math.PI; // Nhìn thẳng vào cửa xoay & tòa nhà
+    applyFloorSlice(FLOORS.length);
+    setBasementCutaway(false);
+  } else if (spot === 'lobby') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T1');
+    walkerPos.set(toWorldX(34.5), getWalkerFloorSurfaceY(walkerFloorIdx), toWorldZ(9.5)); // Giữa Sảnh T1 nhìn Quầy Lễ Tân & Sofa
+    walkerHeading = -Math.PI * 0.65;
+    applyFloorSlice(FLOORS.length);
+    setBasementCutaway(false);
+  } else if (spot === 'elev') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T1');
+    walkerPos.set(toWorldX(32.7), getWalkerFloorSurfaceY(walkerFloorIdx), toWorldZ(17.8)); // Trước cửa vào Sảnh Thang Máy L1-L8
+    walkerHeading = Math.PI;
+    applyFloorSlice(FLOORS.length);
+    setBasementCutaway(false);
+  } else if (spot === 'b1') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'B1');
+    walkerPos.set(toWorldX(32.7), getWalkerFloorSurfaceY(walkerFloorIdx), toWorldZ(14.5)); // Hầm B1 gần lõi thang & đường dốc
+    walkerHeading = Math.PI * 0.75;
+    applyFloorSlice(walkerFloorIdx + 1);
+    setBasementCutaway(true);
+  } else if (spot === 't12') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T12');
+    walkerPos.set(toWorldX(26.5), getWalkerFloorSurfaceY(walkerFloorIdx), toWorldZ(14.0)); // Cạnh lan can kính Ô trống sàn Tầng 12
+    walkerHeading = -Math.PI * 0.72;
+    applyFloorSlice(walkerFloorIdx + 1);
+    setBasementCutaway(false);
+  } else if (spot === 'roof') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'TUM');
+    walkerPos.set(toWorldX(48.0), 84.95, toWorldZ(14.0)); // Sân thượng tầng mái nhìn toàn cảnh
+    walkerHeading = -Math.PI * 0.6;
+    applyFloorSlice(FLOORS.length);
+    setBasementCutaway(false);
+  }
+  const bToggle = document.getElementById('toggle-basement-cutaway');
+  if (bToggle) bToggle.checked = (spot === 'b1');
+  updateWalkerHudLabel();
+  syncCameraToWalker(true);
+}
+
+function updateCartoonWalker(dt) {
+  if (cameraMode !== 'walk') return false;
+
+  const fwd = (keyState.KeyW || keyState.ArrowUp || walkPadState.forward ? 1 : 0) -
+              (keyState.KeyS || keyState.ArrowDown || walkPadState.backward ? 1 : 0);
+  const strafe = (keyState.KeyD || keyState.ArrowRight || walkPadState.right ? 1 : 0) -
+                 (keyState.KeyA || keyState.ArrowLeft || walkPadState.left ? 1 : 0);
+
+  const isWalking = (fwd !== 0 || strafe !== 0);
+
+  if (isWalking) {
+    const speed = (walkerSprint || keyState.ShiftLeft || keyState.ShiftRight) ? 7.8 : 3.4;
+    camera.getWorldDirection(_forward);
+    _forward.y = 0;
+    if (_forward.lengthSq() < 0.0001) _forward.set(0, 0, -1);
+    _forward.normalize();
+    _right.crossVectors(_forward, _up).normalize();
+
+    _moveDelta.set(0, 0, 0);
+    if (fwd !== 0) _moveDelta.addScaledVector(_forward, fwd);
+    if (strafe !== 0) _moveDelta.addScaledVector(_right, strafe);
+    _moveDelta.normalize();
+
+    // Giới hạn phạm vi đi dạo hợp lý xung quanh lô đất & toàn bộ tòa nhà
+    walkerPos.x = Math.max(-72, Math.min(72, walkerPos.x + _moveDelta.x * speed * dt));
+    walkerPos.z = Math.max(-55, Math.min(62, walkerPos.z + _moveDelta.z * speed * dt));
+
+    // Nếu đang ở Tầng 1: tự động hạ cốt nhẹ xuống vỉa hè (0.0m) khi đi ra ngoài tòa nhà và nâng (+0.36m) khi vào trong sảnh!
+    if (FLOORS[walkerFloorIdx]?.id === 'T1') {
+      const insideTower = walkerPos.x > T.minX && walkerPos.x < T.maxX && walkerPos.z > T.minZ && walkerPos.z < T.maxZ;
+      walkerPos.y += ((insideTower ? 0.36 : 0.0) - walkerPos.y) * Math.min(1, dt * 10);
+    }
+
+    // Xoay mượt thân nhân vật hướng theo bước đi
+    const targetHeading = Math.atan2(_moveDelta.x, _moveDelta.z);
+    let diff = targetHeading - walkerHeading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    walkerHeading += diff * Math.min(1, dt * 12);
+
+    // Hoạt ảnh vung chân, vung tay & nhún thân vui mắt
+    walkerCycle += dt * (speed * 2.6);
+    const swing = Math.sin(walkerCycle) * 0.65;
+    if (walkerParts.leftLeg) walkerParts.leftLeg.rotation.x = swing;
+    if (walkerParts.rightLeg) walkerParts.rightLeg.rotation.x = -swing;
+    if (walkerParts.leftArm) walkerParts.leftArm.rotation.x = -swing * 0.85;
+    if (walkerParts.rightArm) walkerParts.rightArm.rotation.x = swing * 0.85;
+    if (walkerParts.bodyGroup) walkerParts.bodyGroup.position.y = Math.abs(Math.sin(walkerCycle)) * 0.06;
+
+    syncCameraToWalker(false);
+    return true;
+  } else {
+    // Trở về tư thế đứng thẳng thư giãn
+    const relax = Math.min(1, dt * 10);
+    if (walkerParts.leftLeg) walkerParts.leftLeg.rotation.x *= (1 - relax);
+    if (walkerParts.rightLeg) walkerParts.rightLeg.rotation.x *= (1 - relax);
+    if (walkerParts.leftArm) walkerParts.leftArm.rotation.x *= (1 - relax);
+    if (walkerParts.rightArm) walkerParts.rightArm.rotation.x *= (1 - relax);
+    if (walkerParts.bodyGroup) walkerParts.bodyGroup.position.y *= (1 - relax);
+    return false;
+  }
+}
 
 function setCameraMode(mode) {
   cameraMode = mode;
@@ -5591,28 +6161,52 @@ function setCameraMode(mode) {
     btn.classList.toggle('active', btn.dataset.mode === mode);
   });
 
+  const walkHud = document.getElementById('walk-hud');
+  if (walkHud) {
+    walkHud.classList.toggle('active', mode === 'walk');
+    walkHud.setAttribute('aria-hidden', mode === 'walk' ? 'false' : 'true');
+  }
+
   const labelEl = document.getElementById('cam-mode-label');
   if (mode === 'orbit') {
     if (labelEl) labelEl.textContent = 'Xoay 360°';
+    walkerRoot.visible = false;
     controls.enablePan = true;
     controls.minDistance = 2.5;
+    controls.maxDistance = 360;
+  } else if (mode === 'walk') {
+    if (labelEl) labelEl.textContent = 'Nhân vật đi bộ';
+    controls.enablePan = false;
+    controls.minDistance = walkerFirstPerson ? 0.2 : 1.4;
+    controls.maxDistance = walkerFirstPerson ? 0.8 : 45;
+    targetCamPos = null;
+    targetCtrlTarget = null;
+    updateWalkerHudLabel();
+    syncCameraToWalker(true);
   } else if (mode === 'fly') {
-    if (labelEl) labelEl.textContent = 'Đi / Bay tự do';
-    // Đưa tâm xoay lại gần trước mặt camera (3.5m) để kéo chuột nhìn quanh như góc nhìn người thật / flycam
+    if (labelEl) labelEl.textContent = 'Bay tự do';
+    walkerRoot.visible = false;
     camera.getWorldDirection(_forward);
     controls.target.copy(camera.position).addScaledVector(_forward, 3.5);
+    controls.enablePan = true;
     controls.minDistance = 1.0;
+    controls.maxDistance = 360;
     targetCamPos = null;
     targetCtrlTarget = null;
   } else if (mode === 'tour') {
     if (labelEl) labelEl.textContent = 'Tour 360°';
+    walkerRoot.visible = false;
+    controls.enablePan = true;
+    controls.maxDistance = 360;
     targetCamPos = null;
     targetCtrlTarget = null;
     tourAngle = Math.atan2(camera.position.z, camera.position.x);
   }
+  markSceneDirty(1.0);
 }
 
 function updateFreeCameraMovement(dt) {
+  if (cameraMode === 'walk') return;
   const fwd = (keyState.KeyW || keyState.ArrowUp || padState.forward ? 1 : 0) -
               (keyState.KeyS || keyState.ArrowDown || padState.backward ? 1 : 0);
   const strafe = (keyState.KeyD || keyState.ArrowRight || padState.right ? 1 : 0) -
@@ -5832,11 +6426,13 @@ function animate() {
     }
   }
 
-  // Free WASD / Arrow / D-Pad movement & 360° Cinematic Tour
+  // Free WASD / Arrow / D-Pad movement, Cartoon Walker & 360° Cinematic Tour
   const prevCamX = camera.position.x, prevCamY = camera.position.y, prevCamZ = camera.position.z;
+  const walkerMoving = updateCartoonWalker(dt);
   updateFreeCameraMovement(dt);
   updateCinematicTour(dt);
   if (
+    walkerMoving ||
     cameraMode === 'tour' ||
     controls.autoRotate ||
     currentLightingMode === 'night_dmx' ||
