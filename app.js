@@ -365,6 +365,19 @@ buildingRoot.add(canopyGroup);
 // Danh sách toàn bộ cửa tự động mở/xoay khi nhân vật hoạt hình bước đến gần
 const interactiveDoors = [];
 
+// Hệ thống va chạm vật lý 2D theo từng tầng (AABB) — ngăn nhân vật đi xuyên qua tường, kính, cột, lõi thang, cầu thang, nội thất
+const walkerColliders = [];
+function registerColliderBox(x1, x2, z1, z2, y1, y2) {
+  const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+  const minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
+  const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
+  if (maxX - minX < 0.02 || maxZ - minZ < 0.02 || maxY - minY < 0.1) return;
+  walkerColliders.push({ minX, maxX, minZ, maxZ, minY, maxY });
+}
+function registerColliderGrid(gx1, gy1, gx2, gy2, y1, y2) {
+  registerColliderBox(toWorldX(gx1), toWorldX(gx2), toWorldZ(gy1), toWorldZ(gy2), y1, y2);
+}
+
 const ledMasterGroup = new THREE.Group();
 ledMasterGroup.name = 'Night_Lighting_PA2';
 buildingRoot.add(ledMasterGroup);
@@ -683,6 +696,19 @@ function buildDetailedStaircase(targetGroup, st, baseY, floorH, showLabel = fals
   const dWorld = Math.abs(z2 - z1);
   const cx = (x1 + x2) / 2;
   const cz = (z1 + z2) / 2;
+  // Đăng ký va chạm 3 vách tường bao buồng cầu thang bộ (CHỪA LỐI VÀO phía cửa để nhân vật bước vào leo cầu thang!)
+  const wT = 0.22;
+  if (st.axis === 'EW') {
+    // TH2 (chạy Đông-Tây, cửa vào ở phía Đông +X): chặn tường Bắc, tường Nam & tường Tây
+    registerColliderBox(x1, x2, z1, z1 + wT, baseY, baseY + floorH);
+    registerColliderBox(x1, x2, z2 - wT, z2, baseY, baseY + floorH);
+    registerColliderBox(x1, x1 + wT, z1, z2, baseY, baseY + floorH);
+  } else {
+    // TH1, TH3, TH4 (chạy Bắc-Nam, cửa vào ở phía Nam +Z): chặn tường Tây, tường Đông & tường Bắc
+    registerColliderBox(x1, x1 + wT, z1, z2, baseY, baseY + floorH);
+    registerColliderBox(x2 - wT, x2, z1, z2, baseY, baseY + floorH);
+    registerColliderBox(x1, x2, z1, z1 + wT, baseY, baseY + floorH);
+  }
 
   const stGroup = new THREE.Group();
   stGroup.position.set(cx, baseY, cz);
@@ -819,6 +845,10 @@ function buildDetailedElevatorCore(targetGroup, fl, isTum = false) {
     { gx1: 28.6, gx2: 30.9, gy1: 19.3, gy2: 28.5, count: 4, doorSign: 1 },  // P1-P4
     { gx1: 34.0, gx2: 36.4, gy1: 19.3, gy2: 30.5, count: 5, doorSign: -1 }, // P5-P9
   ];
+  // Đăng ký va chạm cho 3 khối giếng thang máy (chừa trống hành lang sảnh thang máy 30.9..34.0 ở giữa)
+  if (!isTum) {
+    banks.forEach((b) => registerColliderGrid(b.gx1, b.gy1, b.gx2, b.gy2, by, by + h));
+  }
 
   // Nền đá sảnh thang máy ở giữa
   if (!isTum) {
@@ -910,6 +940,19 @@ function buildDetailedRestroom(targetGroup, baseY, gx1, gx2, gy1, gy2, isHotelSm
   const d = Math.abs(z2 - z1);
   const cx = (x1 + x2) / 2;
   const cz = (z1 + z2) / 2;
+  // Đăng ký va chạm 3 vách tường bao buồng cầu thang bộ (CHỪA LỐI VÀO phía cửa để nhân vật bước vào leo cầu thang!)
+  const wT = 0.22;
+  if (st.axis === 'EW') {
+    // TH2 (chạy Đông-Tây, cửa vào ở phía Đông +X): chặn tường Bắc, tường Nam & tường Tây
+    registerColliderBox(x1, x2, z1, z1 + wT, baseY, baseY + floorH);
+    registerColliderBox(x1, x2, z2 - wT, z2, baseY, baseY + floorH);
+    registerColliderBox(x1, x1 + wT, z1, z2, baseY, baseY + floorH);
+  } else {
+    // TH1, TH3, TH4 (chạy Bắc-Nam, cửa vào ở phía Nam +Z): chặn tường Tây, tường Đông & tường Bắc
+    registerColliderBox(x1, x1 + wT, z1, z2, baseY, baseY + floorH);
+    registerColliderBox(x2 - wT, x2, z1, z2, baseY, baseY + floorH);
+    registerColliderBox(x1, x2, z1, z1 + wT, baseY, baseY + floorH);
+  }
 
   // Sàn lát gạch chống trượt sáng màu
   const tile = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.04, d - 0.3), materials.wcTileFloor);
@@ -1001,6 +1044,7 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     const cz = (z1 + z2) / 2;
     const h = tk.height;
     const wallT = 0.25; // Thành bể BTCT dày 250mm theo KC-8.01..10
+    registerColliderBox(x1, x2, z1, z2, fl.y, fl.y + h);
 
     // 4 thành bể BTCT bao quanh
     const wN = new THREE.Mesh(new THREE.BoxGeometry(w, h, wallT), concreteWallMat);
@@ -1145,6 +1189,7 @@ function buildBasementCoreAndTechnical(fl, fGroup) {
     const cx = (x1 + x2) / 2;
     const cz = (z1 + z2) / 2;
     const h = Math.min(rm.h, fl.height - 0.15);
+    registerColliderBox(x1, x2, z1, z2, fl.y, fl.y + h);
 
     // Tường xây gạch ngăn cháy dày 220mm cao kịch dầm, có lanh tô, cửa thép EI60, ô chớp thoáng & chân tường cảnh báo (A-2C.01..04)
     const wallH = Math.max(2.6, h - 0.25);
@@ -1933,6 +1978,13 @@ function buildTowerAndFacades() {
     wMesh.castShadow = true;
     wMesh.receiveShadow = true;
     grp.add(wMesh);
+    // Đăng ký va chạm cho đoạn tường xây (tự động chừa các ô cửa đã khoét trong addWallWithArchDoor)
+    const halfT = t / 2;
+    registerColliderBox(
+      Math.min(x1, x2) - halfT, Math.max(x1, x2) + halfT,
+      Math.min(z1, z2) - halfT, Math.max(z1, z2) + halfT,
+      baseY, baseY + h
+    );
   }
 
   function addUpperRoom(grp, baseY, h, gx1, gx2, gy1, gy2, doorSide = 'S', t = 0.18) {
@@ -2226,6 +2278,7 @@ function buildTowerAndFacades() {
           col.position.set(cx, fl.y + fl.height / 2, cz);
           col.castShadow = true;
           sGroup.add(col);
+          registerColliderBox(cx - 0.34, cx + 0.34, cz - 0.34, cz + 0.34, fl.y, fl.y + fl.height);
         });
       });
     }
@@ -2341,6 +2394,10 @@ function buildFloor12Details(sGroup) {
   const railEast = new THREE.Mesh(new THREE.BoxGeometry(0.06, railH, vd), materials.f12Railing);
   railEast.position.set(v.maxX - 0.15, y + 0.28 + railH / 2, vcz);
   sGroup.add(railNorth, railSouth, railEast);
+  // Đăng ký va chạm lan can kính Ô trống Tầng 12 (ngăn đi xuyên qua lan can rơi xuống thông tầng)
+  registerColliderBox(v.minX, v.maxX, v.minZ, v.minZ + 0.25, y, y + 2.5);
+  registerColliderBox(v.minX, v.maxX, v.maxZ - 0.25, v.maxZ, y, y + 2.5);
+  registerColliderBox(v.maxX - 0.25, v.maxX, v.minZ, v.maxZ, y, y + 2.5);
 
   // Toggleable Glowing Highlight Volume for the Floor 12 Void
   const zoneGeo = new THREE.BoxGeometry(vw - 0.2, v.height - 0.1, vd - 0.2);
@@ -2373,11 +2430,13 @@ function buildPodiumFacade(fGroup, fl) {
     const leftGlass = new THREE.Mesh(new THREE.BoxGeometry(doorLeftX - fStart, h, 0.12), materials.glassRetail);
     leftGlass.position.set((fStart + doorLeftX) / 2, yMid, T.maxZ - inset);
     fGroup.add(leftGlass);
+    registerColliderBox(fStart, doorLeftX, T.maxZ - inset - 0.14, T.maxZ - inset + 0.14, fl.y, fl.y + h);
   }
   if (fEnd - doorRightX > 0.2) {
     const rightGlass = new THREE.Mesh(new THREE.BoxGeometry(fEnd - doorRightX, h, 0.12), materials.glassRetail);
     rightGlass.position.set((doorRightX + fEnd) / 2, yMid, T.maxZ - inset);
     fGroup.add(rightGlass);
+    registerColliderBox(doorRightX, fEnd, T.maxZ - inset - 0.14, T.maxZ - inset + 0.14, fl.y, fl.y + h);
   }
   // Dải kính mỏng phía trên cửa quay (từ 4.38m lên 4.80m)
   const aboveDoorH = Math.max(0.1, h - 4.38);
@@ -2419,6 +2478,11 @@ function buildPodiumFacade(fGroup, fl) {
   const westGlass = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, T.depth - 1.4), materials.spandrel);
   westGlass.position.set(T.minX + inset, yMid, 0);
   fGroup.add(rearLeftWall, rearRightWall, rearAboveRamp, westGlass);
+  // Đăng ký va chạm 3 mặt bao Tầng 1 (Đông, Tây, và 2 mảng Bắc hai bên đường dốc DD1)
+  registerColliderBox(T.maxX - inset - 0.15, T.maxX - inset + 0.15, T.minZ + inset, T.maxZ - T.chamfer, fl.y, fl.y + h);
+  registerColliderBox(T.minX + inset - 0.15, T.minX + inset + 0.15, T.minZ + inset, T.maxZ - inset, fl.y, fl.y + h);
+  registerColliderBox(rearLeftMinX, R.minX, rearZ - 0.15, rearZ + 0.15, fl.y, fl.y + h);
+  registerColliderBox(R.maxX, rearRightMaxX, rearZ - 0.15, rearZ + 0.15, fl.y, fl.y + h);
 
   // Dark aluminum vertical mullions along front & east podium (chừa khoảng lắp hệ cửa quay sảnh chính CX1 tại khoang X3-X4 rộng 8.55m)
   const mulGeo = new THREE.BoxGeometry(0.14, h, 0.24);
@@ -2535,6 +2599,8 @@ function buildMainLobbyEntranceDoor(fGroup, cx, baseY, zPos) {
       const pane = new THREE.Mesh(new THREE.BoxGeometry(1.22, doorH - 0.10, 0.04), materials.lobbyDoorGlass);
       pane.position.set(sx, doorH / 2, 0);
       dGroup.add(pane);
+      // 2 ô kính cố định FIX hai bên cửa xoay không đi xuyên qua được
+      registerColliderBox(cx + sx - 0.61, cx + sx + 0.61, zPos - 0.14, zPos + 0.14, baseY, baseY + doorH);
     }
   });
   // Dải kính cố định trên cùng (cao 830mm)
@@ -2628,8 +2694,9 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   // --------------------------------------------------------------------------
   const wallX = toWorldX(25.25);
   const lobbyCenterZ = toWorldZ(12.6); // Tâm giữa Y1 (6.1) và Y2 (18.9)
-  // Tường nền ốp đá Travertine toàn chiều dài sảnh trục X3
+  // Tường nền ốp đá Travertine toàn chiều dài sảnh trục X3 + đăng ký va chạm
   addBoxGrid(lobbyGroup, 25.0, 6.4, 25.25, 18.9, fy, clearH, materials.lobbyTravertine);
+  registerColliderGrid(24.95, 6.4, 25.48, 18.9, fy, fy + clearH);
   // Len chân tường hợp kim màu đồng xước cao 100mm chạy dọc trục X3
   addBoxGrid(lobbyGroup, 25.24, 6.4, 25.30, 18.9, fy, 0.10, materials.lobbyBronzeInox);
 
@@ -2789,6 +2856,8 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
     lobbyGroup.add(mon, stand, seat, back, leg);
   });
   lobbyGroup.add(deskPlinth, deskBaseLed, deskFront, deskSideN, deskSideS, deskWorktop, recPlane);
+  // Đăng ký va chạm Quầy Lễ Tân (4.80m x 0.95m)
+  registerColliderBox(deskX - 0.48, deskX + 0.48, lobbyCenterZ - 2.40, lobbyCenterZ + 2.40, fy, fy + 1.2);
 
   // --------------------------------------------------------------------------
   // 4. MẶT ĐỨNG TRỤC Y2: TƯỜNG ỐP ĐÁ TRAVERTINE + VÁCH LAM NHÔM 30x120 BƯỚC 150 (SH_MĐ_01.02)
@@ -2798,6 +2867,12 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   // Phần tường dưới ốp gạch Travertine màu vàng nhạt (2 bên cửa vào sảnh thang máy 31.1..34.4)
   addBoxGrid(lobbyGroup, 25.25, 18.72, 31.10, 18.95, fy, corrH, materials.lobbyTravertine);
   addBoxGrid(lobbyGroup, 34.40, 18.72, 42.75, 18.95, fy, corrH, materials.lobbyTravertine);
+  // Va chạm tường trục Y2 (chừa cửa vào Sảnh Thang Máy 31.1..34.4 & 3 ô cửa phòng WD1/WD2)
+  registerColliderGrid(25.25, 18.68, 26.85, 19.00, fy, fy + corrH);
+  registerColliderGrid(27.95, 18.68, 31.10, 19.00, fy, fy + corrH);
+  registerColliderGrid(34.40, 18.68, 37.25, 19.00, fy, fy + corrH);
+  registerColliderGrid(38.35, 18.68, 40.25, 19.00, fy, fy + corrH);
+  registerColliderGrid(41.35, 18.68, 42.75, 19.00, fy, fy + corrH);
   // Len chân tường hợp kim màu đồng xước (100mm) dọc tường Y2
   addBoxGrid(lobbyGroup, 25.25, 18.68, 31.10, 18.73, fy, 0.10, materials.lobbyBronzeInox);
   addBoxGrid(lobbyGroup, 34.40, 18.68, 42.75, 18.73, fy, 0.10, materials.lobbyBronzeInox);
@@ -2877,8 +2952,9 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   // 2 Dải đèn LED khe trần ánh sáng vàng 3500K chạy dọc 2 mép hành lang thang máy (đúng SH_PC_02.01!)
   addBoxGrid(lobbyGroup, 31.16, 19.0, 31.26, 29.8, fy + corrH - 0.06, 0.06, materials.lobbyWarmLed);
   addBoxGrid(lobbyGroup, 34.24, 19.0, 34.34, 29.8, fy + corrH - 0.06, 0.06, materials.lobbyWarmLed);
-  // Vách kính khung đen cuối sảnh thang máy phía Bắc (SH_PC_02.01)
+  // Vách kính khung đen cuối sảnh thang máy phía Bắc (SH_PC_02.01) + va chạm
   addBoxGrid(lobbyGroup, 31.15, 29.85, 34.35, 29.95, fy, corrH, materials.lobbyDoorGlass);
+  registerColliderGrid(31.10, 29.75, 34.40, 30.05, fy, fy + corrH);
   addBoxGrid(lobbyGroup, 31.15, 29.82, 34.35, 29.98, fy + corrH - 0.08, 0.08, materials.lobbyBlackFrame);
   addBoxGrid(lobbyGroup, 32.70, 29.82, 32.80, 29.98, fy, corrH, materials.lobbyBlackFrame);
 
@@ -2897,6 +2973,8 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
     const ledReader = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.02, 0.14), materials.exitSignGreen);
     ledReader.position.set(fx, fy + 1.06, fz + 0.42);
     lobbyGroup.add(pillar, topCap, ledReader);
+    // Đăng ký va chạm thân trụ inox Flap Barrier (chừa khe ở giữa để đi qua khi cánh kính tự thu vào!)
+    registerColliderBox(fx - 0.12, fx + 0.12, fz - 0.62, fz + 0.62, fy, fy + 1.1);
     // Cánh kính chắn giữa các trụ (trừ trụ cuối) — tự động thu gọn vào trụ khi nhân vật bước tới!
     if (i < flapPositions.length - 1) {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.03), materials.lobbyDoorGlass);
@@ -3046,6 +3124,7 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   // - 2 Ghế Sofa (SF) đặt đối lưng 2 bên Kệ sách T1 (một quay về Tây/Sảnh chính, một quay về Đông/Kính)
   addLobbySofa(37.1, 12.6, -1); // Sofa Tây (quay về X4)
   addLobbySofa(38.9, 12.6, 1);  // Sofa Đông (quay về X5)
+  registerColliderGrid(36.55, 11.0, 39.45, 14.2, fy, fy + 1.0); // Va chạm cụm Sofa + Kệ sách T1
 
   // - 2 Bàn tròn lớn (B1 — Ø1.315m) trước 2 Sofa + 2 bàn phụ nhỏ
   addRoundTable(35.4, 12.6, 1.315, 0.27, true);
@@ -3077,6 +3156,8 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   const vGlass = new THREE.Mesh(new THREE.BoxGeometry(0.05, clearH, vGlassLen), materials.lobbyDoorGlass);
   vGlass.position.set(x5GlassX, fy + clearH / 2, vGlassZ);
   lobbyGroup.add(vGlass);
+  // Đăng ký va chạm vách kính ngăn TMDV 2 dọc trục X5
+  registerColliderBox(x5GlassX - 0.12, x5GlassX + 0.12, toWorldZ(18.8), toWorldZ(6.3), fy, fy + clearH);
   // Các đố đứng khung nhôm đen mảnh dọc vách kính X5 (như phối cảnh SH_PC_01.01)
   for (let gy = 6.5; gy <= 18.7; gy += 2.0) {
     const mull = new THREE.Mesh(new THREE.BoxGeometry(0.10, clearH, 0.08), materials.lobbyBlackFrame);
@@ -3113,6 +3194,11 @@ function buildStandardFloorFacade(fGroup, fl, floorIdx, isUpper = false) {
   const activeMinZ = isUpper ? T.upperMinZ : T.minZ;
   const activeDepth = T.maxZ - activeMinZ;
   const activeWidth = T.maxX - activeMinX;
+  // Đăng ký va chạm 4 mặt dựng kính bao ngoài cho các tầng nổi T2-T22 (ngăn nhân vật đi xuyên kính ra ngoài)
+  registerColliderBox(activeMinX, T.maxX, T.maxZ - 0.25, T.maxZ + 0.15, fl.y, fl.y + h);
+  registerColliderBox(activeMinX, T.maxX, activeMinZ - 0.15, activeMinZ + 0.25, fl.y, fl.y + h);
+  registerColliderBox(activeMinX - 0.15, activeMinX + 0.25, activeMinZ, T.maxZ, fl.y, fl.y + h);
+  registerColliderBox(T.maxX - 0.25, T.maxX + 0.15, activeMinZ, T.maxZ, fl.y, fl.y + h);
 
   // --- A. FRONT STRAIGHT FACADE (Y1, South +Z) ---
   const frontStart = activeMinX;
@@ -4718,6 +4804,18 @@ function teleportWalker(spot) {
     walkerHeading = Math.PI;
     applyFloorSlice(FLOORS.length);
     setBasementCutaway(false);
+  } else if (spot === 'stairs') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T1');
+    walkerPos.set(toWorldX(26.75), getWalkerFloorSurfaceY(walkerFloorIdx), toWorldZ(17.9)); // Ngay trước cửa vào Cầu thang bộ TH1
+    walkerHeading = Math.PI;
+    applyFloorSlice(FLOORS.length);
+    setBasementCutaway(false);
+  } else if (spot === 'ramp') {
+    walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T1');
+    walkerPos.set(toWorldX(20.6), -0.35, DIMENSIONS.ramp.entryStartZ - 1.2); // Ngay đầu đường dốc DD1 mặt Bắc, nhìn thẳng xuống hầm
+    walkerHeading = 0; // Quay về phía Nam (+Z) để đi thẳng xuống đường dốc DD1!
+    applyFloorSlice(FLOORS.length);
+    setBasementCutaway(false);
   } else if (spot === 'b1') {
     walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'B1');
     walkerPos.set(toWorldX(32.7), getWalkerFloorSurfaceY(walkerFloorIdx), toWorldZ(14.5)); // Hầm B1 gần lõi thang & đường dốc
@@ -4743,6 +4841,187 @@ function teleportWalker(spot) {
   syncCameraToWalker(true);
 }
 
+// Giải quyết va chạm vật lý 2D (nhân vật bán kính 0.34m trượt mượt dọc tường/kính/cột, không bao giờ đi xuyên!)
+function resolveWalkerCollision(nextX, nextZ, y) {
+  let x = Math.max(-72, Math.min(72, nextX));
+  let z = Math.max(-55, Math.min(62, nextZ));
+  const R = 0.34;
+  const bodyMinY = y + 0.15;
+  const bodyMaxY = y + 1.60;
+
+  // Lặp 2 vòng để xử lý góc tường chữ L trơn tru không bị kẹt
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < walkerColliders.length; i++) {
+      const c = walkerColliders[i];
+      if (bodyMaxY <= c.minY || bodyMinY >= c.maxY) continue;
+      if (x + R <= c.minX || x - R >= c.maxX || z + R <= c.minZ || z - R >= c.maxZ) continue;
+      const penLeft = (x + R) - c.minX;
+      const penRight = c.maxX - (x - R);
+      const penTop = (z + R) - c.minZ;
+      const penBot = c.maxZ - (z - R);
+      const minPen = Math.min(penLeft, penRight, penTop, penBot);
+      if (minPen === penLeft) x = c.minX - R;
+      else if (minPen === penRight) x = c.maxX + R;
+      else if (minPen === penTop) z = c.minZ - R;
+      else z = c.maxZ + R;
+    }
+  }
+
+  // Chặn mặt vát kính răng cưa 45° góc Đông Nam cho các tầng nổi (T1–T22)
+  const fl = FLOORS[walkerFloorIdx];
+  if (fl && fl.zone !== 'basement' && fl.id !== 'TUM') {
+    const insideOuter = x > T.minX - 0.5 && x < T.maxX + 0.5 && z > T.minZ - 0.5 && z < T.maxZ + 0.5;
+    if (insideOuter) {
+      const limitSum = T.maxX + T.maxZ - T.chamfer - 0.65;
+      if (x + z > limitSum && walkerPos.x + walkerPos.z <= limitSum + 0.3) {
+        const excess = (x + z - limitSum) / 2;
+        x -= excess;
+        z -= excess;
+      }
+    }
+  }
+  return { x, z };
+}
+
+// Tính cao độ mượt khi nhân vật đi bộ dọc ĐƯỜNG DỐC HẦM DD1 hoặc leo CẦU THANG BỘ TH1–TH4
+function updateWalkerSlopeAndStairs(dt) {
+  const x = walkerPos.x;
+  const z = walkerPos.z;
+  const curY = walkerPos.y;
+  const R = DIMENSIONS.ramp;
+
+  let targetY = null;
+
+  // 1. KIỂM TRA ĐƯỜNG DỐC 2 LÀN DD1 (T1 -> B1 thẳng + cong 90°, và B1 -> B2 -> B3 -> B4)
+  // 1a. Đoạn thẳng T1 -> B1 (khoang X2-X3, z từ -15.13 đến +3.10)
+  if (x >= R.minX - 0.2 && x <= R.maxX + 0.2 && z >= R.entryStartZ - 0.5 && z <= R.entryStraightEndZ + 0.5) {
+    const t = Math.max(0, Math.min(1, (z - R.entryStartZ) / (R.entryStraightEndZ - R.entryStartZ)));
+    const entryY = -0.35 + t * (R.entryTurnY - (-0.35)); // -0.35m -> -3.35m
+    if (Math.abs(curY - entryY) < 1.9) {
+      targetY = entryY;
+    }
+  }
+  // 1b. Đoạn cua cong 90° Hầm B1 (tâm cột X2 tại R.minX - 1.0, z = +3.10, từ -3.35m xuống -4.75m)
+  if (targetY === null && curY < -1.5 && curY > -6.5) {
+    const pivotX = R.minX - R.entryCurveInnerR;
+    const pivotZ = R.entryStraightEndZ;
+    const dx = x - pivotX;
+    const dz = z - pivotZ;
+    const dist = Math.hypot(dx, dz);
+    if (dx >= -0.4 && dz >= -0.4 && dist >= R.entryCurveInnerR - 0.2 && dist <= R.entryCurveInnerR + R.width + 0.5) {
+      const theta = Math.max(0, Math.min(Math.PI / 2, Math.atan2(dz, dx)));
+      const curveY = R.entryTurnY + (theta / (Math.PI / 2)) * (-4.75 - R.entryTurnY);
+      if (Math.abs(curY - curveY) < 1.9) {
+        targetY = curveY;
+      }
+    }
+  }
+  // 1c. Các nhịp dốc thẳng giữa các tầng hầm B1->B2, B2->B3, B3->B4 (z từ -12.40 đến +5.30)
+  if (targetY === null && curY < -3.0 && x >= R.minX - 0.2 && x <= R.maxX + 0.2 && z >= R.innerStartZ - 0.5 && z <= R.innerEndZ + 0.5) {
+    const t = Math.max(0, Math.min(1, (z - R.innerStartZ) / (R.innerEndZ - R.innerStartZ)));
+    const innerRamps = [
+      { topY: -4.75, botY: -7.95 },   // B1 -> B2
+      { topY: -7.95, botY: -11.15 },  // B2 -> B3
+      { topY: -11.15, botY: -14.35 }, // B3 -> B4
+    ];
+    let bestDiff = 1.65;
+    for (let i = 0; i < innerRamps.length; i++) {
+      const ry = innerRamps[i].topY + t * (innerRamps[i].botY - innerRamps[i].topY);
+      const diff = Math.abs(curY - ry);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        targetY = ry;
+      }
+    }
+  }
+
+  // 2. KIỂM TRA LEO CẦU THANG BỘ (TH1, TH2, TH3, TH4)
+  if (targetY === null) {
+    for (let s = 0; s < BASEMENT_SYSTEMS.staircases.length; s++) {
+      const st = BASEMENT_SYSTEMS.staircases[s];
+      const sx1 = toWorldX(st.gx1), sx2 = toWorldX(st.gx2);
+      const sz1 = toWorldZ(st.gy2), sz2 = toWorldZ(st.gy1);
+      if (x >= sx1 + 0.15 && x <= sx2 - 0.15 && z >= sz1 + 0.15 && z <= sz2 - 0.15) {
+        // Xác định vế 1 / chiếu nghỉ / vế 2 trong hệ tọa độ cục bộ buồng thang
+        let u, v;
+        if (st.axis === 'EW') {
+          // Cửa vào phía Đông (sx2), chiếu nghỉ phía Tây (sx1)
+          v = Math.max(0, Math.min(1, (sx2 - x) / (sx2 - sx1)));
+          u = (z - (sz1 + sz2) / 2) / ((sz2 - sz1) / 2); // <0: vế lên, >=0: vế tiếp lên tầng trên
+        } else {
+          // Cửa vào phía Nam (sz2), chiếu nghỉ phía Bắc (sz1)
+          v = Math.max(0, Math.min(1, (sz2 - z) / (sz2 - sz1)));
+          u = (x - (sx1 + sx2) / 2) / ((sx2 - sx1) / 2);
+        }
+        // Tìm tầng cầu thang gần nhất với curY
+        let bestDiff = 2.0;
+        for (let fi = 0; fi < FLOORS.length - 1; fi++) {
+          const fl = FLOORS[fi];
+          if (st.floors === 'BASEMENT_TO_T1' && fl.y >= 0.0) continue;
+          const fBase = getWalkerFloorSurfaceY(fi);
+          const fTop = getWalkerFloorSurfaceY(fi + 1);
+          const fMid = (fBase + fTop) * 0.5;
+          let stY;
+          if (v >= 0.80) {
+            stY = fMid;
+          } else if (u < 0) {
+            const p = Math.max(0, Math.min(1, (v - 0.14) / 0.66));
+            stY = fBase + p * (fMid - fBase);
+          } else {
+            const p = Math.max(0, Math.min(1, (0.80 - v) / 0.66));
+            stY = fMid + p * (fTop - fMid);
+          }
+          const diff = Math.abs(curY - stY);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            targetY = stY;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // 3. CẬP NHẬT CAO ĐỘ & ĐỒNG BỘ TẦNG TỰ ĐỘNG
+  if (targetY !== null) {
+    walkerPos.y += (targetY - walkerPos.y) * Math.min(1, dt * 14);
+    // Tìm tầng gần nhất với cao độ hiện tại để cập nhật nhãn tầng & tự mở cắt tầng hầm nếu xuống hầm
+    let nearestIdx = walkerFloorIdx;
+    let bestF = 999;
+    for (let i = 0; i < FLOORS.length; i++) {
+      const d = Math.abs(walkerPos.y - getWalkerFloorSurfaceY(i));
+      if (d < bestF) {
+        bestF = d;
+        nearestIdx = i;
+      }
+    }
+    if (nearestIdx !== walkerFloorIdx) {
+      walkerFloorIdx = nearestIdx;
+      updateWalkerHudLabel();
+      const fl = FLOORS[walkerFloorIdx];
+      if (fl.zone === 'basement') {
+        applyFloorSlice(walkerFloorIdx + 1);
+        const bToggle = document.getElementById('toggle-basement-cutaway');
+        if (bToggle && !bToggle.checked) {
+          bToggle.checked = true;
+          setBasementCutaway(true);
+        }
+      } else if (fl.id === 'T1') {
+        applyFloorSlice(FLOORS.length);
+        const bToggle = document.getElementById('toggle-basement-cutaway');
+        if (bToggle && bToggle.checked) {
+          bToggle.checked = false;
+          setBasementCutaway(false);
+        }
+      }
+    }
+  } else if (FLOORS[walkerFloorIdx]?.id === 'T1') {
+    // Trên mặt bằng Tầng 1 bình thường: vỉa hè ngoài (0.0m) <-> sàn sảnh trong (+0.36m)
+    const insideTower = x > T.minX && x < T.maxX && z > T.minZ && z < T.maxZ;
+    walkerPos.y += ((insideTower ? 0.36 : 0.0) - walkerPos.y) * Math.min(1, dt * 10);
+  }
+}
+
 function updateCartoonWalker(dt) {
   if (cameraMode !== 'walk') return false;
 
@@ -4754,7 +5033,7 @@ function updateCartoonWalker(dt) {
   const isWalking = (fwd !== 0 || strafe !== 0);
 
   if (isWalking) {
-    const speed = (walkerSprint || keyState.ShiftLeft || keyState.ShiftRight) ? 7.8 : 3.4;
+    const speed = (walkerSprint || keyState.ShiftLeft || keyState.ShiftRight) ? 5.8 : 2.4;
     camera.getWorldDirection(_forward);
     _forward.y = 0;
     if (_forward.lengthSq() < 0.0001) _forward.set(0, 0, -1);
@@ -4766,15 +5045,15 @@ function updateCartoonWalker(dt) {
     if (strafe !== 0) _moveDelta.addScaledVector(_right, strafe);
     _moveDelta.normalize();
 
-    // Giới hạn phạm vi đi dạo hợp lý xung quanh lô đất & toàn bộ tòa nhà
-    walkerPos.x = Math.max(-72, Math.min(72, walkerPos.x + _moveDelta.x * speed * dt));
-    walkerPos.z = Math.max(-55, Math.min(62, walkerPos.z + _moveDelta.z * speed * dt));
+    // Tính vị trí mới có kiểm tra va chạm tường, kính, cột, lõi thang & nội thất (trượt mượt dọc tường)
+    const rawX = walkerPos.x + _moveDelta.x * speed * dt;
+    const rawZ = walkerPos.z + _moveDelta.z * speed * dt;
+    const resolved = resolveWalkerCollision(rawX, rawZ, walkerPos.y);
+    walkerPos.x = resolved.x;
+    walkerPos.z = resolved.z;
 
-    // Nếu đang ở Tầng 1: tự động hạ cốt nhẹ xuống vỉa hè (0.0m) khi đi ra ngoài tòa nhà và nâng (+0.36m) khi vào trong sảnh!
-    if (FLOORS[walkerFloorIdx]?.id === 'T1') {
-      const insideTower = walkerPos.x > T.minX && walkerPos.x < T.maxX && walkerPos.z > T.minZ && walkerPos.z < T.maxZ;
-      walkerPos.y += ((insideTower ? 0.36 : 0.0) - walkerPos.y) * Math.min(1, dt * 10);
-    }
+    // Tự động điều chỉnh cao độ theo ĐƯỜNG DỐC 2 LÀN DD1 & CẦU THANG BỘ TH1–TH4 (đi bộ leo cầu thang & xuống dốc hầm!)
+    updateWalkerSlopeAndStairs(dt);
 
     // Xoay mượt thân nhân vật hướng theo bước đi (ở chế độ Sau lưng; còn Mắt nhân vật thì giữ hướng nhìn fpYaw)
     if (!walkerFirstPerson) {
