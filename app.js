@@ -23,7 +23,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfe0f2);
 scene.fog = new THREE.FogExp2(0xcfe0f2, 0.0022);
 
-const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 900);
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.15, 900);
 camera.position.set(98, 62, 104);
 
 const isMobileDevice = window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -4381,11 +4381,39 @@ const _moveDelta = new THREE.Vector3();
 // --- NHÂN VẬT HOẠT HÌNH 3D ĐI BỘ THAM QUAN MỌI GÓC TÒA NHÀ ---
 let walkerFloorIdx = FLOORS.findIndex((f) => f.id === 'T1');
 if (walkerFloorIdx < 0) walkerFloorIdx = 4;
-let walkerFirstPerson = false;
+let walkerFirstPerson = true; // Mặc định vào thẳng góc nhìn từ mắt nhân vật (1st-person)
 let walkerSprint = false;
 let walkerCycle = 0;
 let walkerHeading = Math.PI; // Mặc định quay mặt về phía Bắc (-Z, nhìn vào Cửa Sảnh X TOWER)
+let fpYaw = Math.PI;         // Góc quay đầu ngang (1st-person)
+let fpPitch = 0.04;          // Góc ngước/cúi đầu (1st-person, rad)
+let fpDragging = false;
+let fpLastX = 0;
+let fpLastY = 0;
 const walkerPos = new THREE.Vector3(toWorldX(29.7), 0.36, 17.8);
+
+// Kéo chuột / vuốt màn hình trực tiếp để quay đầu nhìn 360° tại chỗ khi ở góc nhìn Mắt nhân vật (1st-person)
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (cameraMode === 'walk' && walkerFirstPerson && e.button === 0) {
+    fpDragging = true;
+    fpLastX = e.clientX;
+    fpLastY = e.clientY;
+    markSceneDirty(1.0);
+  }
+});
+window.addEventListener('pointermove', (e) => {
+  if (!fpDragging || cameraMode !== 'walk' || !walkerFirstPerson) return;
+  const dx = e.clientX - fpLastX;
+  const dy = e.clientY - fpLastY;
+  fpLastX = e.clientX;
+  fpLastY = e.clientY;
+  fpYaw -= dx * 0.0045;
+  fpPitch = Math.max(-1.25, Math.min(1.25, fpPitch - dy * 0.0038));
+  walkerHeading = fpYaw;
+  syncCameraToWalker(false);
+});
+window.addEventListener('pointerup', () => { fpDragging = false; });
+window.addEventListener('pointercancel', () => { fpDragging = false; });
 
 const walkerParts = {};
 const walkerRoot = createCartoonWalker();
@@ -4522,29 +4550,32 @@ function syncCameraToWalker(snapOffset = false) {
   walkerRoot.rotation.y = walkerHeading;
   walkerRoot.visible = (cameraMode === 'walk') && !walkerFirstPerson;
 
-  const targetY = walkerPos.y + (walkerFirstPerson ? 1.58 : 1.38);
+  const bob = (walkerFirstPerson && (keyState.KeyW || keyState.KeyS || keyState.KeyA || keyState.KeyD || keyState.ArrowUp || keyState.ArrowDown || keyState.ArrowLeft || keyState.ArrowRight || walkPadState.forward || walkPadState.backward || walkPadState.left || walkPadState.right))
+    ? Math.sin(walkerCycle * 2) * 0.032 : 0;
+  const targetY = walkerPos.y + (walkerFirstPerson ? (1.62 + bob) : 1.38);
   const newTarget = new THREE.Vector3(walkerPos.x, targetY, walkerPos.z);
 
-  if (snapOffset) {
+  if (walkerFirstPerson) {
+    if (snapOffset) {
+      fpYaw = walkerHeading;
+      fpPitch = 0.04;
+    }
+    const cosP = Math.cos(fpPitch);
+    const lookX = Math.sin(fpYaw) * cosP;
+    const lookY = Math.sin(fpPitch);
+    const lookZ = Math.cos(fpYaw) * cosP;
+    camera.position.set(walkerPos.x, targetY, walkerPos.z);
+    controls.target.set(walkerPos.x + lookX * 5.0, targetY + lookY * 5.0, walkerPos.z + lookZ * 5.0);
+    camera.lookAt(controls.target);
+  } else if (snapOffset) {
     const dirX = Math.sin(walkerHeading);
     const dirZ = Math.cos(walkerHeading);
-    if (walkerFirstPerson) {
-      camera.position.set(walkerPos.x, targetY, walkerPos.z);
-      controls.target.set(walkerPos.x + dirX * 0.45, targetY - 0.02, walkerPos.z + dirZ * 0.45);
-    } else {
-      camera.position.set(walkerPos.x - dirX * 4.8, targetY + 1.45, walkerPos.z - dirZ * 4.8);
-      controls.target.copy(newTarget);
-    }
+    camera.position.set(walkerPos.x - dirX * 4.8, targetY + 1.45, walkerPos.z - dirZ * 4.8);
+    controls.target.copy(newTarget);
   } else {
-    if (walkerFirstPerson) {
-      const lookDir = controls.target.clone().sub(camera.position).normalize();
-      camera.position.set(walkerPos.x, targetY, walkerPos.z);
-      controls.target.copy(camera.position).addScaledVector(lookDir, 0.45);
-    } else {
-      const offset = camera.position.clone().sub(controls.target);
-      controls.target.copy(newTarget);
-      camera.position.copy(newTarget).add(offset);
-    }
+    const offset = camera.position.clone().sub(controls.target);
+    controls.target.copy(newTarget);
+    camera.position.copy(newTarget).add(offset);
   }
   markSceneDirty(1.0);
 }
@@ -4553,9 +4584,10 @@ function toggleWalkerPOV() {
   walkerFirstPerson = !walkerFirstPerson;
   const povBtn = document.getElementById('walk-pov-btn');
   if (povBtn) {
-    povBtn.textContent = walkerFirstPerson ? '👁️ Mắt người (1st)' : '👁️ Sau lưng';
+    povBtn.textContent = walkerFirstPerson ? '👁️ Mắt nhân vật' : '👁️ Sau lưng';
     povBtn.classList.toggle('active', walkerFirstPerson);
   }
+  controls.enabled = !(cameraMode === 'walk' && walkerFirstPerson);
   controls.minDistance = walkerFirstPerson ? 0.2 : 1.4;
   controls.maxDistance = walkerFirstPerson ? 0.8 : 45;
   syncCameraToWalker(true);
@@ -4667,12 +4699,14 @@ function updateCartoonWalker(dt) {
       walkerPos.y += ((insideTower ? 0.36 : 0.0) - walkerPos.y) * Math.min(1, dt * 10);
     }
 
-    // Xoay mượt thân nhân vật hướng theo bước đi
-    const targetHeading = Math.atan2(_moveDelta.x, _moveDelta.z);
-    let diff = targetHeading - walkerHeading;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    walkerHeading += diff * Math.min(1, dt * 12);
+    // Xoay mượt thân nhân vật hướng theo bước đi (ở chế độ Sau lưng; còn Mắt nhân vật thì giữ hướng nhìn fpYaw)
+    if (!walkerFirstPerson) {
+      const targetHeading = Math.atan2(_moveDelta.x, _moveDelta.z);
+      let diff = targetHeading - walkerHeading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      walkerHeading += diff * Math.min(1, dt * 12);
+    }
 
     // Hoạt ảnh vung chân, vung tay & nhún thân vui mắt
     walkerCycle += dt * (speed * 2.6);
@@ -4713,21 +4747,29 @@ function setCameraMode(mode) {
   if (mode === 'orbit') {
     if (labelEl) labelEl.textContent = 'Xoay 360°';
     walkerRoot.visible = false;
+    controls.enabled = true;
     controls.enablePan = true;
     controls.minDistance = 2.5;
     controls.maxDistance = 360;
   } else if (mode === 'walk') {
-    if (labelEl) labelEl.textContent = 'Nhân vật đi bộ';
+    if (labelEl) labelEl.textContent = walkerFirstPerson ? 'Góc nhìn mắt nhân vật' : 'Nhân vật đi bộ';
+    controls.enabled = !walkerFirstPerson;
     controls.enablePan = false;
     controls.minDistance = walkerFirstPerson ? 0.2 : 1.4;
     controls.maxDistance = walkerFirstPerson ? 0.8 : 45;
     targetCamPos = null;
     targetCtrlTarget = null;
+    const povBtn = document.getElementById('walk-pov-btn');
+    if (povBtn) {
+      povBtn.textContent = walkerFirstPerson ? '👁️ Mắt nhân vật' : '👁️ Sau lưng';
+      povBtn.classList.toggle('active', walkerFirstPerson);
+    }
     updateWalkerHudLabel();
     syncCameraToWalker(true);
   } else if (mode === 'fly') {
     if (labelEl) labelEl.textContent = 'Bay tự do';
     walkerRoot.visible = false;
+    controls.enabled = true;
     camera.getWorldDirection(_forward);
     controls.target.copy(camera.position).addScaledVector(_forward, 3.5);
     controls.enablePan = true;
@@ -4738,6 +4780,7 @@ function setCameraMode(mode) {
   } else if (mode === 'tour') {
     if (labelEl) labelEl.textContent = 'Tour 360°';
     walkerRoot.visible = false;
+    controls.enabled = true;
     controls.enablePan = true;
     controls.maxDistance = 360;
     targetCamPos = null;
@@ -5000,7 +5043,7 @@ function animate() {
 
   if (idleRenderTimer > 0) {
     idleRenderTimer -= dt;
-    controls.update();
+    if (controls.enabled) controls.update();
     updateCameraTelemetry();
     renderer.render(scene, camera);
   }
