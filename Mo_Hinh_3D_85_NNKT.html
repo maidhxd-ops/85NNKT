@@ -2398,19 +2398,6 @@ function buildDetailedRestroom(targetGroup, baseY, gx1, gx2, gy1, gy2, isHotelSm
   const d = Math.abs(z2 - z1);
   const cx = (x1 + x2) / 2;
   const cz = (z1 + z2) / 2;
-  // Đăng ký va chạm 3 vách tường bao buồng cầu thang bộ (CHỪA LỐI VÀO phía cửa để nhân vật bước vào leo cầu thang!)
-  const wT = 0.22;
-  if (st.axis === 'EW') {
-    // TH2 (chạy Đông-Tây, cửa vào ở phía Đông +X): chặn tường Bắc, tường Nam & tường Tây
-    registerColliderBox(x1, x2, z1, z1 + wT, baseY, baseY + floorH);
-    registerColliderBox(x1, x2, z2 - wT, z2, baseY, baseY + floorH);
-    registerColliderBox(x1, x1 + wT, z1, z2, baseY, baseY + floorH);
-  } else {
-    // TH1, TH3, TH4 (chạy Bắc-Nam, cửa vào ở phía Nam +Z): chặn tường Tây, tường Đông & tường Bắc
-    registerColliderBox(x1, x1 + wT, z1, z2, baseY, baseY + floorH);
-    registerColliderBox(x2 - wT, x2, z1, z2, baseY, baseY + floorH);
-    registerColliderBox(x1, x2, z1, z1 + wT, baseY, baseY + floorH);
-  }
 
   // Sàn lát gạch chống trượt sáng màu
   const tile = new THREE.Mesh(new THREE.BoxGeometry(w - 0.3, 0.04, d - 0.3), materials.wcTileFloor);
