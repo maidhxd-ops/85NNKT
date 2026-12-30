@@ -2269,15 +2269,27 @@ function buildDetailedStaircase(targetGroup, st, baseY, floorH, showLabel = fals
   turnRail.position.set(0, floorH / 2 + railH, zMid - 0.06);
   stGroup.add(turnRail);
 
-  // 4. Cửa thoát hiểm chống cháy EI60 + ô kính quan sát + đèn EXIT xanh lục ở lối vào chiếu tới
+  // 4. Cửa thoát hiểm chống cháy EI60 + ô kính quan sát + đèn EXIT xanh lục ở lối vào chiếu tới (tự động mở quay khi nhân vật đến gần!)
   const doorH = Math.min(2.15, floorH - 0.45);
-  const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, doorH, 0.1), materials.fireDoorEI60);
-  door.position.set(0, doorH / 2, boxL / 2 - 0.04);
-  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.65, 0.12), materials.glassDay);
-  doorGlass.position.set(0.22, doorH * 0.62, boxL / 2 - 0.04);
+  const doorPivot = new THREE.Group();
+  doorPivot.userData.isInteractiveDoor = true;
+  doorPivot.position.set(-0.525, 0, boxL / 2 - 0.04);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.05, doorH, 0.08), materials.fireDoorEI60);
+  door.position.set(0.525, doorH / 2, 0);
+  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.65, 0.10), materials.glassDay);
+  doorGlass.position.set(0.74, doorH * 0.62, 0);
+  doorPivot.add(door, doorGlass);
   const exitSign = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.08), materials.exitSignGreen);
   exitSign.position.set(0, doorH + 0.18, boxL / 2 + 0.04);
-  stGroup.add(door, doorGlass, exitSign);
+  stGroup.add(doorPivot, exitSign);
+  // Tọa độ World của cửa buồng thang để mở tự động khi nhân vật bước tới gần
+  const doorWorldX = isEW ? (cx + boxL / 2) : cx;
+  const doorWorldZ = isEW ? cz : (cz + boxL / 2);
+  interactiveDoors.push({
+    type: 'swing',
+    pivots: [{ node: doorPivot, openAngle: 1.48, current: 0 }],
+    x: doorWorldX, y: baseY, z: doorWorldZ, radius: 2.6,
+  });
 
   if (showLabel) {
     const lbl = createBasementLabel(st.label, '#e2e8f0');
@@ -2364,24 +2376,40 @@ function buildDetailedElevatorCore(targetGroup, fl, isTum = false) {
         div.position.set(cx, by + wH / 2, z1 + cellD * i);
         targetGroup.add(div);
       }
-      // Cửa thang máy inox 2 cánh mở vào sảnh giữa + khung bao cửa + bảng gọi tầng
+      // Cửa thang máy inox 2 cánh mở vào sảnh giữa (ở T1 dãy khách L1-L8 đã dựng cửa đồng xước + cabin nội thất trong buildDetailedLobbyT1)
       const doorX = cx + bk.doorSign * (w / 2 - 0.06);
-      const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, 0.52), materials.liftDoorInox);
-      doorL.position.set(doorX, by + doorH / 2, sz - 0.28);
-      const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, 0.52), materials.liftDoorInox);
-      doorR.position.set(doorX, by + doorH / 2, sz + 0.28);
+      const isT1LobbyLift = (fl.id === 'T1' && bIdx > 0);
+      if (!isT1LobbyLift) {
+        const doorL = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, 0.52), materials.liftDoorInox);
+        doorL.userData.isInteractiveDoor = true;
+        doorL.position.set(doorX, by + doorH / 2, sz - 0.28);
+        const doorR = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH, 0.52), materials.liftDoorInox);
+        doorR.userData.isInteractiveDoor = true;
+        doorR.position.set(doorX, by + doorH / 2, sz + 0.28);
+        targetGroup.add(doorL, doorR);
+        interactiveDoors.push({
+          type: 'slideZ',
+          leftNode: doorL,
+          rightNode: doorR,
+          baseZLeft: sz - 0.28,
+          baseZRight: sz + 0.28,
+          slideDist: 0.46,
+          current: 0,
+          x: doorX + bk.doorSign * 0.4, y: by, z: sz, radius: 2.3,
+        });
+      }
       const header = new THREE.Mesh(new THREE.BoxGeometry(0.18, h - doorH - 0.15, cellD - 0.12), materials.liftWallSemi);
       header.position.set(doorX, by + doorH + (h - doorH - 0.15) / 2, sz);
-      targetGroup.add(doorL, doorR, header);
+      targetGroup.add(header);
 
       // Ray dẫn hướng thép dọc trong hố thang
       const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, wH, 0.08), materials.stairRail);
       rail.position.set(cx, by + wH / 2, z1 + cellD * i + 0.14);
       targetGroup.add(rail);
 
-      // Bố trí cabin thang máy phát sáng phân bổ thực tế theo các tầng (không chồng cứng 1 tầng)
+      // Bố trí cabin thang máy phát sáng phân bổ thực tế theo các tầng (trừ L1-L8 T1 đã có cabin nội thất mở cửa nhìn vào trong!)
       const flNum = parseInt(fl.id.replace(/\D/g, ''), 10) || 1;
-      if ((flNum + i * 3 + bIdx * 2) % 5 === 0 || fl.id === 'T1' || fl.id === 'B1') {
+      if (!isT1LobbyLift && ((flNum + i * 3 + bIdx * 2) % 5 === 0 || fl.id === 'B1')) {
         const cab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.55, 2.25, cellD - 0.42), materials.liftCabinGlow);
         cab.position.set(cx, by + 1.18, sz);
         targetGroup.add(cab);
@@ -4309,18 +4337,25 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   // --------------------------------------------------------------------------
   const y2WallZ = toWorldZ(18.85);
   const corrH = 3.25; // Cao độ trần sảnh thang máy (+3.600 tỉ lệ theo tầng 1 4.8m)
-  // Phần tường dưới ốp gạch Travertine màu vàng nhạt (2 bên cửa vào sảnh thang máy 31.1..34.4)
-  addBoxGrid(lobbyGroup, 25.25, 18.72, 31.10, 18.95, fy, corrH, materials.lobbyTravertine);
-  addBoxGrid(lobbyGroup, 34.40, 18.72, 42.75, 18.95, fy, corrH, materials.lobbyTravertine);
+  // Phần tường dưới ốp gạch Travertine màu vàng nhạt — KHOÉT RỖNG HOÀN TOÀN 3 Ô CỬA WD1/WD2 (27.4, 37.8, 40.8) để khi cửa mở ra nhìn xuyên vào trong!
+  const y2WallSegments = [
+    [25.25, 26.90], [27.90, 31.10],
+    [34.40, 37.30], [38.30, 40.30], [41.30, 42.75],
+  ];
+  y2WallSegments.forEach(([sx1, sx2]) => {
+    addBoxGrid(lobbyGroup, sx1, 18.72, sx2, 18.95, fy, corrH, materials.lobbyTravertine);
+    addBoxGrid(lobbyGroup, sx1, 18.68, sx2, 18.73, fy, 0.10, materials.lobbyBronzeInox);
+  });
+  // Lanh tô tường ốp đá Travertine phía trên 3 ô cửa (từ 2.25m lên corrH)
+  [27.4, 37.8, 40.8].forEach((dgx) => {
+    addBoxGrid(lobbyGroup, dgx - 0.52, 18.72, dgx + 0.52, 18.95, fy + 2.25, corrH - 2.25, materials.lobbyTravertine);
+  });
   // Va chạm tường trục Y2 (chừa cửa vào Sảnh Thang Máy 31.1..34.4 & 3 ô cửa phòng WD1/WD2)
   registerColliderGrid(25.25, 18.68, 26.85, 19.00, fy, fy + corrH);
   registerColliderGrid(27.95, 18.68, 31.10, 19.00, fy, fy + corrH);
   registerColliderGrid(34.40, 18.68, 37.25, 19.00, fy, fy + corrH);
   registerColliderGrid(38.35, 18.68, 40.25, 19.00, fy, fy + corrH);
   registerColliderGrid(41.35, 18.68, 42.75, 19.00, fy, fy + corrH);
-  // Len chân tường hợp kim màu đồng xước (100mm) dọc tường Y2
-  addBoxGrid(lobbyGroup, 25.25, 18.68, 31.10, 18.73, fy, 0.10, materials.lobbyBronzeInox);
-  addBoxGrid(lobbyGroup, 34.40, 18.68, 42.75, 18.73, fy, 0.10, materials.lobbyBronzeInox);
   // Các cửa phòng sơn hoàn thiện giả kim loại màu đồng xước (WD1, WD2 theo SH_MĐ_01.02) — tự động mở quay khi nhân vật đến gần!
   [27.4, 37.8, 40.8].forEach((dgx) => {
     const dx = toWorldX(dgx), dz = toWorldZ(18.70);
@@ -4358,27 +4393,33 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
 
   // --------------------------------------------------------------------------
   // 5. SẢNH THANG MÁY TẦNG 1 L1–L4 & L5–L8 (SH_PC_02.01, SH_MĐ_02.01)
-  // Ốp đá Travertine xen kẽ tấm ốp & cửa thang máy Inox 304 vân xước màu đồng + 2 dải LED khe trần
+  // Ốp đá Travertine KHOÉT RỖNG 8 Ô CỬA THANG MÁY + Cửa trượt Inox đồng xước tự mở + LÒNG CABIN NỘI THẤT SÁNG ĐÈN!
   // --------------------------------------------------------------------------
-  // Tường ốp đá Travertine 2 bên hành lang thang máy + khung bao inox màu đồng cao kịch trần (3.25m)
-  addBoxGrid(lobbyGroup, 30.98, 18.95, 31.14, 29.8, fy, corrH, materials.lobbyTravertine);
-  addBoxGrid(lobbyGroup, 34.36, 18.95, 34.52, 29.8, fy, corrH, materials.lobbyTravertine);
-  // 4 khung cửa thang máy Tây (L1-L4) & 4 khung cửa thang máy Đông (L5-L8) ốp Inox 304 đồng xước — 2 cánh trượt TỰ MỞ khi nhân vật đến gần!
-  [20.2, 22.45, 24.75, 27.0].forEach((lgy) => {
+  const liftCentersGY = [20.2, 22.45, 24.75, 27.0];
+  // Các trụ tường ốp đá Travertine xen kẽ giữa 4 ô cửa thang máy (khoét rỗng hoàn toàn các ô cửa lgy ± 0.56!)
+  const pierSpans = [
+    [18.95, 19.62], [20.78, 21.87], [23.03, 24.17], [25.33, 26.42], [27.58, 29.80],
+  ];
+  pierSpans.forEach(([py1, py2]) => {
+    addBoxGrid(lobbyGroup, 30.98, py1, 31.14, py2, fy, corrH, materials.lobbyTravertine);
+    addBoxGrid(lobbyGroup, 34.36, py1, 34.52, py2, fy, corrH, materials.lobbyTravertine);
+  });
+
+  // 4 cửa thang máy Tây (L1-L4) & 4 cửa thang máy Đông (L5-L8): 2 cánh trượt TỰ MỞ lộ ngay CABIN NỘI THẤT SANG TRỌNG!
+  liftCentersGY.forEach((lgy) => {
     const lz = toWorldZ(lgy);
-    // Dãy Tây (quay mặt +X) & Dãy Đông (quay mặt -X)
     [
-      { gx: 31.16, dir: 1 },
-      { gx: 34.34, dir: -1 },
-    ].forEach(({ gx, dir }) => {
+      { gx: 31.16, dir: 1, cabGx1: 29.05, cabGx2: 31.08 },  // Dãy Tây (quay mặt +X)
+      { gx: 34.34, dir: -1, cabGx1: 34.42, cabGx2: 36.25 }, // Dãy Đông (quay mặt -X)
+    ].forEach(({ gx, dir, cabGx1, cabGx2 }) => {
       const lx = toWorldX(gx);
-      // Phần bảng trán trên cửa thang (từ 2.20m -> 3.25m) cố định
+      // Phần bảng trán Inox đồng xước phía trên cửa thang (2.20m -> 3.25m)
       addBoxGrid(lobbyGroup, gx - 0.04, lgy - 0.62, gx + 0.04, lgy + 0.62, fy + 2.20, corrH - 2.20, materials.lobbyBronzeInox);
-      // 2 cánh cửa trượt inox đồng xước (mỗi cánh rộng 0.55m, cao 2.20m)
-      const leafL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.20, 0.55), materials.lobbyBronzeInox);
+      // 2 cánh cửa trượt inox đồng xước (mỗi cánh rộng 0.56m, cao 2.20m)
+      const leafL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.20, 0.56), materials.lobbyBronzeInox);
       leafL.userData.isInteractiveDoor = true;
       leafL.position.set(lx, fy + 1.10, lz - 0.28);
-      const leafR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.20, 0.55), materials.lobbyBronzeInox);
+      const leafR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.20, 0.56), materials.lobbyBronzeInox);
       leafR.userData.isInteractiveDoor = true;
       leafR.position.set(lx, fy + 1.10, lz + 0.28);
       lobbyGroup.add(leafL, leafR);
@@ -4388,10 +4429,25 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
         rightNode: leafR,
         baseZLeft: lz - 0.28,
         baseZRight: lz + 0.28,
-        slideDist: 0.48,
+        slideDist: 0.50,
         current: 0,
         x: lx + dir * 0.4, y: fy, z: lz, radius: 2.3,
       });
+
+      // Dựng LÒNG CABIN THANG MÁY NỘI THẤT phía sau cửa (sàn đá đen, 3 vách ấm, gương hậu, tay vịn & trần đèn LED sáng!)
+      const cGy1 = lgy - 0.82, cGy2 = lgy + 0.82;
+      const backGx = dir > 0 ? cabGx1 : cabGx2;
+      // Sàn đá đen cabin
+      addBoxGrid(lobbyGroup, cabGx1, cGy1, cabGx2, cGy2, fy, 0.05, materials.lobbyBlackMarble);
+      // 2 Vách bên cabin ốp Laminate vàng ấm
+      addBoxGrid(lobbyGroup, cabGx1, cGy1, cabGx2, cGy1 + 0.06, fy + 0.05, 2.22, materials.lobbyTravertine);
+      addBoxGrid(lobbyGroup, cabGx1, cGy2 - 0.06, cabGx2, cGy2, fy + 0.05, 2.22, materials.lobbyTravertine);
+      // Vách hậu cabin + tấm gương hậu inox sáng + tay vịn ngang
+      addBoxGrid(lobbyGroup, backGx - 0.04, cGy1, backGx + 0.04, cGy2, fy + 0.05, 2.22, materials.lobbyBronzeInox);
+      addBoxGrid(lobbyGroup, backGx + dir * 0.06, lgy - 0.52, backGx + dir * 0.09, lgy + 0.52, fy + 0.88, 1.15, materials.liftDoorInox);
+      addBoxGrid(lobbyGroup, backGx + dir * 0.11, lgy - 0.65, backGx + dir * 0.15, lgy + 0.65, fy + 0.86, 0.05, materials.brassGold);
+      // Trần đèn LED ánh sáng vàng ấm 3500K chiếu sáng rực rỡ bên trong cabin
+      addBoxGrid(lobbyGroup, cabGx1 + 0.12, cGy1 + 0.12, cabGx2 - 0.12, cGy2 - 0.12, fy + 2.22, 0.06, materials.lobbyWarmLed);
     });
   });
   // 2 Dải đèn LED khe trần ánh sáng vàng 3500K chạy dọc 2 mép hành lang thang máy (đúng SH_PC_02.01!)
