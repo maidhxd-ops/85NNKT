@@ -362,6 +362,9 @@ const canopyGroup = new THREE.Group();
 canopyGroup.name = 'Canopy_AM_Studio';
 buildingRoot.add(canopyGroup);
 
+// Danh sách toàn bộ cửa tự động mở/xoay khi nhân vật hoạt hình bước đến gần
+const interactiveDoors = [];
+
 const ledMasterGroup = new THREE.Group();
 ledMasterGroup.name = 'Night_Lighting_PA2';
 buildingRoot.add(ledMasterGroup);
@@ -1978,22 +1981,34 @@ function buildTowerAndFacades() {
     const leafW = width - frameT * 2;
 
     if (type === 'glass2' || type === 'fire2') {
-      // Cửa 2 cánh đối xứng + khe giữa + cặp tay nắm inox
+      // Cửa 2 cánh đối xứng có bản lề pivot 2 bên để tự động mở quay khi nhân vật đến gần
       const wHalf = leafW / 2 - 0.02;
+      const pivots = [];
       [-1, 1].forEach((side) => {
+        const pivot = new THREE.Group();
+        pivot.userData.isInteractiveDoor = true;
+        pivot.position.set(side * (leafW / 2), 0, 0);
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(wHalf, doorH - frameT, 0.05), leafMat);
-        leaf.position.set(side * (wHalf / 2 + 0.015), (doorH - frameT) / 2, 0);
+        leaf.position.set(-side * (wHalf / 2), (doorH - frameT) / 2, 0);
         const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.55, 6), materials.liftDoorInox);
-        handle.position.set(side * 0.09, 1.08, 0.05);
-        dGrp.add(leaf, handle);
+        handle.position.set(-side * (wHalf - 0.09), 1.08, 0.05);
+        pivot.add(leaf, handle);
+        dGrp.add(pivot);
+        pivots.push({ node: pivot, openAngle: -side * 1.42, current: 0 });
       });
+      interactiveDoors.push({ type: 'swing', pivots, x: cx, y: baseY, z: cz, radius: 2.5 });
     } else {
-      // Cửa 1 cánh + tay nắm gạt
+      // Cửa 1 cánh có bản lề pivot bên trái để tự động mở quay khi nhân vật đến gần
+      const pivot = new THREE.Group();
+      pivot.userData.isInteractiveDoor = true;
+      pivot.position.set(-leafW / 2, 0, 0);
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW - 0.02, doorH - frameT, 0.06), leafMat);
-      leaf.position.set(0, (doorH - frameT) / 2, 0);
+      leaf.position.set((leafW - 0.02) / 2, (doorH - frameT) / 2, 0);
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.09), materials.liftDoorInox);
-      handle.position.set(leafW * 0.34, 1.02, 0.04);
-      dGrp.add(leaf, handle);
+      handle.position.set(leafW - 0.14, 1.02, 0.04);
+      pivot.add(leaf, handle);
+      dGrp.add(pivot);
+      interactiveDoors.push({ type: 'swing', pivots: [{ node: pivot, openAngle: 1.42, current: 0 }], x: cx, y: baseY, z: cz, radius: 2.3 });
     }
     grp.add(dGrp);
   }
@@ -2475,9 +2490,12 @@ function buildMainLobbyEntranceDoor(fGroup, cx, baseY, zPos) {
     curvedWallMat
   );
   rightDrum.position.set(0, revClearH / 2, 0);
-  // Trục tâm + 4 cánh kính xoay chữ thập (góc chéo 45° cho đẹp mắt khi nhìn từ ngoài & trong)
+  // Trục tâm + 4 cánh kính xoay chữ thập (nhóm rotor tự động xoay khi nhân vật bước đến gần!)
+  const revRotor = new THREE.Group();
+  revRotor.userData.isInteractiveDoor = true;
   const centerShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, revClearH, 12), materials.lobbyBlackFrame);
   centerShaft.position.set(0, revClearH / 2, 0);
+  revRotor.add(centerShaft);
   for (let w = 0; w < 2; w++) {
     const wing = new THREE.Mesh(new THREE.BoxGeometry(revR * 1.92, revClearH - 0.14, 0.04), materials.lobbyDoorGlass);
     wing.position.set(0, revClearH / 2, 0);
@@ -2488,21 +2506,35 @@ function buildMainLobbyEntranceDoor(fGroup, cx, baseY, zPos) {
     const wingFrameBot = new THREE.Mesh(new THREE.BoxGeometry(revR * 1.94, 0.10, 0.06), materials.lobbyBlackFrame);
     wingFrameBot.position.set(0, 0.06, 0);
     wingFrameBot.rotation.y = wing.rotation.y;
-    dGroup.add(wing, wingFrameTop, wingFrameBot);
+    revRotor.add(wing, wingFrameTop, wingFrameBot);
   }
-  dGroup.add(motorDrum, baseRing, leftDrum, rightDrum, centerShaft);
+  dGroup.add(motorDrum, baseRing, leftDrum, rightDrum, revRotor);
+  interactiveDoors.push({ type: 'revolve', node: revRotor, x: cx, y: baseY + 0.35, z: zPos, radius: 4.2, speed: 0 });
 
-  // 3. Kính 2 bên (2 cửa đi mở quay bản lề sàn 1250x3000 + 2 vách kính cố định 1250x3000) & Dải kính cố định trên cao 830mm
+  // 3. Kính 2 bên (2 cửa đi mở quay bản lề sàn 1250x3000 tự mở khi đến gần + 2 vách kính cố định 1250x3000) & Dải kính cố định trên cao 830mm
   [-3.55, -2.20, 2.20, 3.55].forEach((sx, idx) => {
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(1.22, doorH - 0.10, 0.04), materials.lobbyDoorGlass);
-    pane.position.set(sx, doorH / 2, 0);
-    dGroup.add(pane);
-    // 2 ô ngoài cùng là cửa đi mở quay bản lề sàn có tay nắm đứng inox màu đồng
     if (idx === 0 || idx === 3) {
-      const hx = idx === 0 ? sx + 0.44 : sx - 0.44;
+      // Cửa đi mở quay bản lề sàn có bản lề pivot phía ngoài
+      const hingeX = idx === 0 ? sx - 0.61 : sx + 0.61;
+      const dir = idx === 0 ? 1 : -1;
+      const pivot = new THREE.Group();
+      pivot.userData.isInteractiveDoor = true;
+      pivot.position.set(hingeX, 0, 0);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(1.22, doorH - 0.10, 0.04), materials.lobbyDoorGlass);
+      pane.position.set(dir * 0.61, doorH / 2, 0);
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.30, 8), materials.brassGold);
-      handle.position.set(hx, 1.25, 0.08);
-      dGroup.add(handle);
+      handle.position.set(dir * 1.05, 1.25, 0.08);
+      pivot.add(pane, handle);
+      dGroup.add(pivot);
+      interactiveDoors.push({
+        type: 'swing',
+        pivots: [{ node: pivot, openAngle: -dir * 1.45, current: 0 }],
+        x: cx + sx, y: baseY + 0.35, z: zPos, radius: 2.8,
+      });
+    } else {
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(1.22, doorH - 0.10, 0.04), materials.lobbyDoorGlass);
+      pane.position.set(sx, doorH / 2, 0);
+      dGroup.add(pane);
     }
   });
   // Dải kính cố định trên cùng (cao 830mm)
@@ -2769,9 +2801,23 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   // Len chân tường hợp kim màu đồng xước (100mm) dọc tường Y2
   addBoxGrid(lobbyGroup, 25.25, 18.68, 31.10, 18.73, fy, 0.10, materials.lobbyBronzeInox);
   addBoxGrid(lobbyGroup, 34.40, 18.68, 42.75, 18.73, fy, 0.10, materials.lobbyBronzeInox);
-  // Các cửa phòng sơn hoàn thiện giả kim loại màu đồng xước (WD1, WD2 theo SH_MĐ_01.02)
+  // Các cửa phòng sơn hoàn thiện giả kim loại màu đồng xước (WD1, WD2 theo SH_MĐ_01.02) — tự động mở quay khi nhân vật đến gần!
   [27.4, 37.8, 40.8].forEach((dgx) => {
-    addBoxGrid(lobbyGroup, dgx - 0.50, 18.66, dgx + 0.50, 18.74, fy, 2.25, materials.lobbyBronzeInox);
+    const dx = toWorldX(dgx), dz = toWorldZ(18.70);
+    const pivot = new THREE.Group();
+    pivot.userData.isInteractiveDoor = true;
+    pivot.position.set(dx - 0.50, fy, dz);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.00, 2.25, 0.07), materials.lobbyBronzeInox);
+    leaf.position.set(0.50, 1.125, 0);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.08), materials.brassGold);
+    handle.position.set(0.86, 1.04, 0.05);
+    pivot.add(leaf, handle);
+    lobbyGroup.add(pivot);
+    interactiveDoors.push({
+      type: 'swing',
+      pivots: [{ node: pivot, openAngle: 1.45, current: 0 }],
+      x: dx, y: fy, z: dz, radius: 2.5,
+    });
   });
 
   // Dải LED hắt sáng khe trần dọc trên đỉnh mảng tường Travertine (giữa tường và hệ lam nhôm)
@@ -2797,12 +2843,36 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
   // Tường ốp đá Travertine 2 bên hành lang thang máy + khung bao inox màu đồng cao kịch trần (3.25m)
   addBoxGrid(lobbyGroup, 30.98, 18.95, 31.14, 29.8, fy, corrH, materials.lobbyTravertine);
   addBoxGrid(lobbyGroup, 34.36, 18.95, 34.52, 29.8, fy, corrH, materials.lobbyTravertine);
-  // 4 khung cửa thang máy Tây (L1-L4) & 4 khung cửa thang máy Đông (L5-L8) ốp Inox 304 đồng xước
+  // 4 khung cửa thang máy Tây (L1-L4) & 4 khung cửa thang máy Đông (L5-L8) ốp Inox 304 đồng xước — 2 cánh trượt TỰ MỞ khi nhân vật đến gần!
   [20.2, 22.45, 24.75, 27.0].forEach((lgy) => {
-    // Dãy Tây (quay mặt +X)
-    addBoxGrid(lobbyGroup, 31.12, lgy - 0.60, 31.20, lgy + 0.60, fy, corrH, materials.lobbyBronzeInox);
-    // Dãy Đông (quay mặt -X)
-    addBoxGrid(lobbyGroup, 34.30, lgy - 0.60, 34.38, lgy + 0.60, fy, corrH, materials.lobbyBronzeInox);
+    const lz = toWorldZ(lgy);
+    // Dãy Tây (quay mặt +X) & Dãy Đông (quay mặt -X)
+    [
+      { gx: 31.16, dir: 1 },
+      { gx: 34.34, dir: -1 },
+    ].forEach(({ gx, dir }) => {
+      const lx = toWorldX(gx);
+      // Phần bảng trán trên cửa thang (từ 2.20m -> 3.25m) cố định
+      addBoxGrid(lobbyGroup, gx - 0.04, lgy - 0.62, gx + 0.04, lgy + 0.62, fy + 2.20, corrH - 2.20, materials.lobbyBronzeInox);
+      // 2 cánh cửa trượt inox đồng xước (mỗi cánh rộng 0.55m, cao 2.20m)
+      const leafL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.20, 0.55), materials.lobbyBronzeInox);
+      leafL.userData.isInteractiveDoor = true;
+      leafL.position.set(lx, fy + 1.10, lz - 0.28);
+      const leafR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.20, 0.55), materials.lobbyBronzeInox);
+      leafR.userData.isInteractiveDoor = true;
+      leafR.position.set(lx, fy + 1.10, lz + 0.28);
+      lobbyGroup.add(leafL, leafR);
+      interactiveDoors.push({
+        type: 'slideZ',
+        leftNode: leafL,
+        rightNode: leafR,
+        baseZLeft: lz - 0.28,
+        baseZRight: lz + 0.28,
+        slideDist: 0.48,
+        current: 0,
+        x: lx + dir * 0.4, y: fy, z: lz, radius: 2.3,
+      });
+    });
   });
   // 2 Dải đèn LED khe trần ánh sáng vàng 3500K chạy dọc 2 mép hành lang thang máy (đúng SH_PC_02.01!)
   addBoxGrid(lobbyGroup, 31.16, 19.0, 31.26, 29.8, fy + corrH - 0.06, 0.06, materials.lobbyWarmLed);
@@ -2827,11 +2897,18 @@ function buildDetailedLobbyT1(sGroup, fGroup, fl) {
     const ledReader = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.02, 0.14), materials.exitSignGreen);
     ledReader.position.set(fx, fy + 1.06, fz + 0.42);
     lobbyGroup.add(pillar, topCap, ledReader);
-    // Cánh kính chắn giữa các trụ (trừ trụ cuối)
+    // Cánh kính chắn giữa các trụ (trừ trụ cuối) — tự động thu gọn vào trụ khi nhân vật bước tới!
     if (i < flapPositions.length - 1) {
       const wing = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.72, 0.03), materials.lobbyDoorGlass);
+      wing.userData.isInteractiveDoor = true;
       wing.position.set(fx + 0.525, fy + 0.58, fz);
       lobbyGroup.add(wing);
+      interactiveDoors.push({
+        type: 'flap',
+        node: wing,
+        current: 0,
+        x: fx + 0.525, y: fy, z: fz, radius: 2.8,
+      });
     }
   });
 
@@ -4889,7 +4966,7 @@ function optimizeGroupByMerging(rootGroup, skipSet = new Set()) {
 
   function collect(node) {
     if (skipSet.has(node)) return;
-    if (node.name === 'InteriorBand' || (node.userData && node.userData.isFloorLabel)) return;
+    if (node.name === 'InteriorBand' || (node.userData && (node.userData.isFloorLabel || node.userData.isInteractiveDoor))) return;
     if (node.isMesh && node.geometry && node.material && !Array.isArray(node.material)) {
       let g = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry.clone();
       const relMat = new THREE.Matrix4().multiplyMatrices(invRoot, node.matrixWorld);
@@ -4993,6 +5070,63 @@ requestAnimationFrame(() => {
 const clock = new THREE.Clock();
 const dmxColor = new THREE.Color();
 
+// Cập nhật toàn bộ cửa tự động mở/xoay/trượt khi nhân vật hoạt hình bước đến gần
+function updateInteractiveDoors(dt) {
+  let anyDoorMoving = false;
+  const isWalk = (cameraMode === 'walk');
+  const wx = walkerPos.x, wy = walkerPos.y, wz = walkerPos.z;
+  const lerpFactor = Math.min(1, dt * 6.5);
+
+  for (let i = 0; i < interactiveDoors.length; i++) {
+    const d = interactiveDoors[i];
+    let near = false;
+    if (isWalk && Math.abs(d.y - wy) < 2.2) {
+      const dx = d.x - wx;
+      const dz = d.z - wz;
+      if (dx * dx + dz * dz < d.radius * d.radius) near = true;
+    }
+
+    if (d.type === 'revolve') {
+      const targetSpeed = near ? 1.55 : 0;
+      d.speed += (targetSpeed - d.speed) * Math.min(1, dt * 4.5);
+      if (d.speed > 0.01) {
+        d.node.rotation.y += d.speed * dt;
+        anyDoorMoving = true;
+      }
+    } else if (d.type === 'swing') {
+      for (let p = 0; p < d.pivots.length; p++) {
+        const pv = d.pivots[p];
+        const target = near ? pv.openAngle : 0;
+        const diff = target - pv.current;
+        if (Math.abs(diff) > 0.005) {
+          pv.current += diff * lerpFactor;
+          pv.node.rotation.y = pv.current;
+          anyDoorMoving = true;
+        }
+      }
+    } else if (d.type === 'slideZ') {
+      const target = near ? d.slideDist : 0;
+      const diff = target - d.current;
+      if (Math.abs(diff) > 0.004) {
+        d.current += diff * lerpFactor;
+        d.leftNode.position.z = d.baseZLeft - d.current;
+        d.rightNode.position.z = d.baseZRight + d.current;
+        anyDoorMoving = true;
+      }
+    } else if (d.type === 'flap') {
+      const target = near ? 1 : 0;
+      const diff = target - d.current;
+      if (Math.abs(diff) > 0.005) {
+        d.current += diff * Math.min(1, dt * 8.5);
+        d.node.scale.x = Math.max(0.05, 1 - d.current * 0.95);
+        d.node.visible = d.current < 0.92;
+        anyDoorMoving = true;
+      }
+    }
+  }
+  return anyDoorMoving;
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.1);
@@ -5011,13 +5145,15 @@ function animate() {
     }
   }
 
-  // Free WASD / Arrow / D-Pad movement, Cartoon Walker & 360° Cinematic Tour
+  // Free WASD / Arrow / D-Pad movement, Cartoon Walker, Interactive Auto-Doors & 360° Cinematic Tour
   const prevCamX = camera.position.x, prevCamY = camera.position.y, prevCamZ = camera.position.z;
   const walkerMoving = updateCartoonWalker(dt);
+  const doorsMoving = updateInteractiveDoors(dt);
   updateFreeCameraMovement(dt);
   updateCinematicTour(dt);
   if (
     walkerMoving ||
+    doorsMoving ||
     cameraMode === 'tour' ||
     controls.autoRotate ||
     currentLightingMode === 'night_dmx' ||
